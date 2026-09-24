@@ -281,7 +281,7 @@ function CentralCore({ activeStep, reducedMotion }: { activeStep: number; reduce
 }
 
 // Fallback SVG representation for WebGL-disabled or mobile environments
-export function ProcessSvgBadge({ activeStep }: { activeStep: number }) {
+function VisualFallback({ activeStep }: { activeStep: number }) {
   const current = STAGE_MODES[activeStep] || STAGE_MODES[0];
   return (
     <div
@@ -410,7 +410,7 @@ export default function ProcessVisualization({ activeStep, reducedMotion = false
             <CentralCore activeStep={activeStep} reducedMotion={reducedMotion} />
           </Canvas>
         ) : (
-          <ProcessSvgBadge activeStep={activeStep} />
+          <VisualFallback activeStep={activeStep} />
         )}
       </div>
 

@@ -9,6 +9,7 @@ const NAV_LINKS = [
   { label: "SOLUTIONS", href: "/solutions", isRoute: true },
   { label: "INDUSTRIES", href: "/industries", isRoute: true },
   { label: "PROCESS", href: "/process", isRoute: true },
+  { label: "TECHNOLOGIES", href: "/technologies", isRoute: true },
   { label: "ABOUT", href: "/#why-new-stars", isRoute: false },
 ];
 
@@ -123,7 +124,7 @@ export default function Navbar() {
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: "clamp(1.5rem, 2.5vw, 2.75rem)",
+                gap: "clamp(0.9rem, 1.8vw, 2.2rem)",
                 listStyle: "none",
                 margin: 0,
                 padding: 0,

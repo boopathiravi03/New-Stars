@@ -3,7 +3,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { PROCESS_STEPS } from "../../data/processData";
 import ProcessNavigation from "./ProcessNavigation";
-import ProcessVisualization, { ProcessSvgBadge } from "./ProcessVisualization";
+import ProcessVisualization from "./ProcessVisualization";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -317,7 +317,7 @@ export default function ProcessScroller() {
 
               {/* Lightweight visual preview */}
               <div style={{ height: "200px", width: "100%", marginBottom: "1.5rem" }}>
-                <ProcessSvgBadge activeStep={idx} />
+                <ProcessVisualization activeStep={idx} reducedMotion={true} />
               </div>
 
               {/* Deliverables */}

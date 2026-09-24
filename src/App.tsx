@@ -13,6 +13,7 @@ import SolutionDetail from "./pages/SolutionDetail";
 import Industries from "./pages/Industries";
 import IndustryDetail from "./pages/IndustryDetail";
 import Process from "./pages/Process";
+import Technologies from "./pages/Technologies";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -48,6 +49,9 @@ function AppRoutes() {
   }
   if (path === "/process") {
     return <Process />;
+  }
+  if (path === "/technologies") {
+    return <Technologies />;
   }
 
   return <Home />;
