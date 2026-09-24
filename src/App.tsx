@@ -1,6 +1,4 @@
-import './index.css'
-
-function App() {
+export default function App() {
   return (
     <main
       style={{
@@ -9,8 +7,6 @@ function App() {
         alignItems: 'center',
         justifyContent: 'center',
         minHeight: '100vh',
-        background: '#000',
-        color: '#fff',
         textAlign: 'center',
         padding: '2rem',
       }}
@@ -23,6 +19,7 @@ function App() {
           textTransform: 'uppercase',
           margin: 0,
           lineHeight: 1,
+          color: '#F5F7FA',
         }}
       >
         NEW STARS
@@ -34,7 +31,7 @@ function App() {
           letterSpacing: '0.2em',
           textTransform: 'uppercase',
           marginTop: '1.5rem',
-          color: 'rgba(255,255,255,0.6)',
+          color: 'rgba(245,247,250,0.55)',
         }}
       >
         Build What&apos;s Next.
@@ -42,5 +39,3 @@ function App() {
     </main>
   )
 }
-
-export default App
