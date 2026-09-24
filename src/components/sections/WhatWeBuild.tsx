@@ -1,116 +1,191 @@
-﻿import { useEffect } from "react";
-import { setupSectionReveal } from "../../animations/scroll";
+﻿import { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { ArrowRight } from "lucide-react";
 
-const CAPS = [
-  { n: "01", title: "AI Products",        desc: "Intelligent systems that learn, adapt and automate — built with production-grade infrastructure and real product thinking.", tag: "LLMs · ML · Automation" },
-  { n: "02", title: "Web Applications",   desc: "Performant, scalable web products designed for clarity and built for growth. From dashboards to consumer platforms.",       tag: "React · Next.js · Full-Stack" },
-  { n: "03", title: "Mobile Products",    desc: "Cross-platform mobile applications that feel native. Thoughtful UX, smooth performance, engineered for scale.",            tag: "iOS · Android · React Native" },
-  { n: "04", title: "SaaS Platforms",     desc: "End-to-end SaaS infrastructure: multi-tenant architecture, billing, onboarding, and growth-ready foundations.",            tag: "Platforms · APIs · B2B" },
-  { n: "05", title: "Digital Automation", desc: "Intelligent workflows that replace manual overhead. Process automation, data pipelines, and ecosystem integration.",       tag: "Workflows · Integrations" },
-  { n: "06", title: "Custom Software",    desc: "Bespoke digital tools engineered precisely for your business logic, team workflow, and strategic objectives.",              tag: "Bespoke · Enterprise" },
+gsap.registerPlugin(ScrollTrigger);
+
+const CAPABILITIES = [
+  {
+    number: "01",
+    title: "AI PRODUCTS",
+    description: "Intelligent products powered by modern AI.",
+    tag: "LLMs · Intelligent Agents · Workflows",
+  },
+  {
+    number: "02",
+    title: "WEB APPLICATIONS",
+    description: "Scalable digital experiences and platforms.",
+    tag: "Next.js · TypeScript · Cloud",
+  },
+  {
+    number: "03",
+    title: "MOBILE PRODUCTS",
+    description: "Native and cross-platform mobile applications.",
+    tag: "iOS · Android · React Native",
+  },
+  {
+    number: "04",
+    title: "SAAS PLATFORMS",
+    description: "Cloud products designed for recurring growth.",
+    tag: "Multi-Tenant · Billing · APIs",
+  },
+  {
+    number: "05",
+    title: "DIGITAL AUTOMATION",
+    description: "Intelligent workflows that reduce repetitive work.",
+    tag: "Pipelines · Integrations · Systems",
+  },
+  {
+    number: "06",
+    title: "CUSTOM SOFTWARE",
+    description: "Technology built around specific business needs.",
+    tag: "Bespoke · Enterprise Architecture",
+  },
 ];
 
-function Row({ n, title, desc, tag, isFirst }: { n: string; title: string; desc: string; tag: string; isFirst: boolean }) {
+interface CapabilityRowProps {
+  number: string;
+  title: string;
+  description: string;
+  tag: string;
+  isFirst: boolean;
+}
+
+function CapabilityRow({ number, title, description, tag, isFirst }: CapabilityRowProps) {
+  const rowRef = useRef<HTMLLIElement>(null);
+
   return (
     <li
-      data-reveal
+      ref={rowRef}
+      className="cap-row"
       style={{
         borderTop: isFirst ? "1px solid #E4E7EC" : undefined,
         borderBottom: "1px solid #E4E7EC",
-        padding: "clamp(1.75rem, 3.5vh, 2.5rem) 0",
+        padding: "clamp(2rem, 3.8vh, 2.75rem) 0",
         display: "grid",
-        gridTemplateColumns: "3.5rem 1fr",
-        gap: "1.5rem",
+        gridTemplateColumns: "clamp(3.5rem, 6vw, 5rem) 1fr auto",
+        alignItems: "center",
+        gap: "clamp(1.5rem, 3vw, 3rem)",
         cursor: "default",
-        transition: "background 0.25s ease, padding 0.25s ease",
+        transition: "background 0.3s ease, padding 0.3s ease",
+        position: "relative",
       }}
       onMouseEnter={(e) => {
         const el = e.currentTarget;
-        el.style.background = "#F7F8FA";
-        const num = el.querySelector(".cap-n") as HTMLElement;
-        const ttl = el.querySelector(".cap-t") as HTMLElement;
-        const ln  = el.querySelector(".cap-l") as HTMLElement;
-        if (num) num.style.color = "#3B66FF";
-        if (ttl) ttl.style.color = "#111216";
-        if (ln)  ln.style.width  = "100%";
+        el.style.background = "#FFFFFF";
+        el.style.paddingLeft = "1.5rem";
+        el.style.paddingRight = "1.5rem";
+        const num = el.querySelector(".cap-num") as HTMLElement;
+        const ttl = el.querySelector(".cap-title") as HTMLElement;
+        const desc = el.querySelector(".cap-desc") as HTMLElement;
+        const line = el.querySelector(".cap-arrow-line") as HTMLElement;
+        const arrow = el.querySelector(".cap-arrow-head") as HTMLElement;
+        if (num) {
+          num.style.transform = "translateX(6px)";
+          num.style.color = "#3B66FF";
+        }
+        if (ttl) {
+          ttl.style.color = "#111216";
+          ttl.style.letterSpacing = "0.02em";
+        }
+        if (desc) {
+          desc.style.color = "#111216";
+          desc.style.opacity = "1";
+        }
+        if (line) {
+          line.style.width = "70px";
+          line.style.borderColor = "#3B66FF";
+        }
+        if (arrow) {
+          arrow.style.color = "#3B66FF";
+          arrow.style.transform = "translateX(4px)";
+        }
       }}
       onMouseLeave={(e) => {
         const el = e.currentTarget;
         el.style.background = "transparent";
-        const num = el.querySelector(".cap-n") as HTMLElement;
-        const ttl = el.querySelector(".cap-t") as HTMLElement;
-        const ln  = el.querySelector(".cap-l") as HTMLElement;
-        if (num) num.style.color = "#8A909B";
-        if (ttl) ttl.style.color = "#111216";
-        if (ln)  ln.style.width  = "0%";
+        el.style.paddingLeft = "0";
+        el.style.paddingRight = "0";
+        const num = el.querySelector(".cap-num") as HTMLElement;
+        const ttl = el.querySelector(".cap-title") as HTMLElement;
+        const desc = el.querySelector(".cap-desc") as HTMLElement;
+        const line = el.querySelector(".cap-arrow-line") as HTMLElement;
+        const arrow = el.querySelector(".cap-arrow-head") as HTMLElement;
+        if (num) {
+          num.style.transform = "translateX(0)";
+          num.style.color = "#8A909B";
+        }
+        if (ttl) {
+          ttl.style.color = "#111216";
+          ttl.style.letterSpacing = "-0.02em";
+        }
+        if (desc) {
+          desc.style.color = "#5F6470";
+          desc.style.opacity = "0.85";
+        }
+        if (line) {
+          line.style.width = "24px";
+          line.style.borderColor = "#E4E7EC";
+        }
+        if (arrow) {
+          arrow.style.color = "#8A909B";
+          arrow.style.transform = "translateX(0)";
+        }
       }}
     >
+      {/* 01 Number */}
       <span
-        className="cap-n"
+        className="cap-num"
         style={{
-          fontSize: "0.68rem",
+          fontSize: "0.75rem",
           fontWeight: 700,
-          letterSpacing: "0.1em",
+          letterSpacing: "0.14em",
           color: "#8A909B",
-          paddingTop: "0.35rem",
-          transition: "color 0.25s ease",
+          transition: "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s ease",
           fontVariantNumeric: "tabular-nums",
         }}
       >
-        {n}
+        {number}
       </span>
-      <div>
-        {/* Subtle expanding indicator line */}
-        <div
-          style={{
-            height: "1px",
-            background: "#E4E7EC",
-            marginBottom: "0.85rem",
-            overflow: "hidden",
-          }}
-        >
-          <div
-            className="cap-l"
-            style={{
-              width: "0%",
-              height: "100%",
-              background: "#3B66FF",
-              transition: "width 0.4s cubic-bezier(0.16, 1, 0.3, 1)",
-            }}
-          />
-        </div>
 
+      {/* Title & Description */}
+      <div>
         <h3
-          className="cap-t"
+          className="cap-title"
           style={{
-            fontSize: "clamp(1.15rem, 2.5vw, 1.65rem)",
-            fontWeight: 800,
-            letterSpacing: "-0.015em",
+            fontSize: "clamp(1.3rem, 2.8vw, 2.1rem)",
+            fontWeight: 900,
+            letterSpacing: "-0.02em",
             color: "#111216",
-            margin: "0 0 0.6rem",
-            transition: "color 0.25s ease",
+            margin: "0 0 0.45rem",
+            textTransform: "uppercase",
+            transition: "letter-spacing 0.3s ease, color 0.3s ease",
           }}
         >
           {title}
         </h3>
 
         <p
+          className="cap-desc"
           style={{
-            fontSize: "clamp(0.85rem, 1.2vw, 0.95rem)",
-            lineHeight: 1.65,
+            fontSize: "clamp(0.85rem, 1.2vw, 1.02rem)",
+            lineHeight: 1.6,
             color: "#5F6470",
-            margin: "0 0 0.6rem",
-            maxWidth: "520px",
+            margin: "0 0 0.5rem",
+            maxWidth: "540px",
+            opacity: 0.85,
+            transition: "opacity 0.3s ease, color 0.3s ease",
           }}
         >
-          {desc}
+          {description}
         </p>
 
         <span
           style={{
             fontSize: "0.58rem",
             fontWeight: 600,
-            letterSpacing: "0.12em",
+            letterSpacing: "0.14em",
             color: "#8A909B",
             textTransform: "uppercase",
           }}
@@ -118,23 +193,88 @@ function Row({ n, title, desc, tag, isFirst }: { n: string; title: string; desc:
           {tag}
         </span>
       </div>
+
+      {/* Right-side subtle animated representation line: ───────────────> */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "2px",
+          userSelect: "none",
+        }}
+        className="cap-indicator"
+      >
+        <span
+          className="cap-arrow-line"
+          style={{
+            display: "inline-block",
+            width: "24px",
+            height: "1px",
+            background: "#E4E7EC",
+            transition: "width 0.4s cubic-bezier(0.16, 1, 0.3, 1), background 0.3s ease",
+          }}
+        />
+        <span
+          className="cap-arrow-head"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            color: "#8A909B",
+            transition: "color 0.3s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
+          }}
+        >
+          <ArrowRight size={16} strokeWidth={2} />
+        </span>
+      </div>
     </li>
   );
 }
 
 export default function WhatWeBuild() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
   useEffect(() => {
-    const rm =
+    const prefersReducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    return setupSectionReveal(rm);
+
+    if (prefersReducedMotion) return;
+
+    const ctx = gsap.context(() => {
+      const rows = listRef.current?.querySelectorAll(".cap-row");
+      if (rows && rows.length > 0) {
+        gsap.fromTo(
+          rows,
+          {
+            opacity: 0,
+            y: 36,
+          },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.9,
+            stagger: 0.08,
+            ease: "power3.out",
+            scrollTrigger: {
+              trigger: listRef.current,
+              start: "top 85%",
+              toggleActions: "play none none none",
+            },
+          }
+        );
+      }
+    }, sectionRef);
+
+    return () => ctx.revert();
   }, []);
 
   return (
     <section
-      id="services"
+      ref={sectionRef}
+      id="what-we-build"
       style={{
-        background: "#FFFFFF",
+        background: "#F7F8FA",
         padding: "clamp(6rem, 12vh, 10rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
       }}
@@ -142,12 +282,12 @@ export default function WhatWeBuild() {
     >
       <div style={{ maxWidth: "1400px", margin: "0 auto" }}>
         {/* Section Header */}
-        <div data-reveal style={{ marginBottom: "clamp(3.5rem, 7vh, 5.5rem)" }}>
+        <div style={{ marginBottom: "clamp(3.5rem, 7vh, 5.5rem)" }}>
           <p
             style={{
               fontSize: "0.6rem",
-              fontWeight: 600,
-              letterSpacing: "0.22em",
+              fontWeight: 700,
+              letterSpacing: "0.24em",
               textTransform: "uppercase",
               color: "#3B66FF",
               marginBottom: "1.2rem",
@@ -169,37 +309,59 @@ export default function WhatWeBuild() {
 
           <h2
             style={{
-              fontSize: "clamp(2.5rem, 6vw, 5.25rem)",
+              fontSize: "clamp(2.5rem, 6.5vw, 5.5rem)",
               fontWeight: 900,
-              letterSpacing: "-0.03em",
+              letterSpacing: "-0.035em",
               lineHeight: 0.93,
               color: "#111216",
               textTransform: "uppercase",
               margin: "0 0 clamp(1rem, 2.5vh, 1.5rem)",
             }}
           >
-            What We<br />Build.
+            WHAT<br />
+            WE<br />
+            BUILD.
           </h2>
 
           <p
             style={{
-              fontSize: "clamp(0.95rem, 1.4vw, 1.1rem)",
+              fontSize: "clamp(0.95rem, 1.35vw, 1.12rem)",
               lineHeight: 1.65,
               color: "#5F6470",
-              maxWidth: "500px",
+              maxWidth: "480px",
+              margin: 0,
             }}
           >
-            Digital products designed to move ambitious ideas forward.
+            Digital products designed to move ambitious ideas from possibility to production.
           </p>
         </div>
 
-        {/* Editorial Capability List */}
-        <ul role="list" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          {CAPS.map((c, i) => (
-            <Row key={c.n} {...c} isFirst={i === 0} />
+        {/* Editorial Capability Rows */}
+        <ul
+          ref={listRef}
+          role="list"
+          style={{ listStyle: "none", margin: 0, padding: 0 }}
+        >
+          {CAPABILITIES.map((cap, i) => (
+            <CapabilityRow
+              key={cap.number}
+              number={cap.number}
+              title={cap.title}
+              description={cap.description}
+              tag={cap.tag}
+              isFirst={i === 0}
+            />
           ))}
         </ul>
       </div>
+
+      <style>{`
+        @media (max-width: 640px) {
+          .cap-indicator {
+            display: none !important;
+          }
+        }
+      `}</style>
     </section>
   );
 }
