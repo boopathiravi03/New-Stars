@@ -8,7 +8,7 @@ const NAV_LINKS = [
   { label: "SERVICES", href: "/#services", isRoute: false },
   { label: "SOLUTIONS", href: "/solutions", isRoute: true },
   { label: "INDUSTRIES", href: "/industries", isRoute: true },
-  { label: "PROCESS", href: "/#why-new-stars", isRoute: false },
+  { label: "PROCESS", href: "/process", isRoute: true },
   { label: "ABOUT", href: "/#why-new-stars", isRoute: false },
 ];
 

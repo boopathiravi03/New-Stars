@@ -12,6 +12,7 @@ import Solutions from "./pages/Solutions";
 import SolutionDetail from "./pages/SolutionDetail";
 import Industries from "./pages/Industries";
 import IndustryDetail from "./pages/IndustryDetail";
+import Process from "./pages/Process";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -44,6 +45,9 @@ function AppRoutes() {
   if (path.startsWith("/industries/")) {
     const slug = path.replace("/industries/", "").split("/")[0];
     return <IndustryDetail slug={slug} />;
+  }
+  if (path === "/process") {
+    return <Process />;
   }
 
   return <Home />;
