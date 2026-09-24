@@ -8,6 +8,10 @@ import Work from "./pages/Work";
 import FarmTradingCaseStudy from "./pages/case-studies/FarmTradingCaseStudy";
 import VissionHealthCaseStudy from "./pages/case-studies/VissionHealthCaseStudy";
 import TribalLinguaCaseStudy from "./pages/case-studies/TribalLinguaCaseStudy";
+import Solutions from "./pages/Solutions";
+import SolutionDetail from "./pages/SolutionDetail";
+import Industries from "./pages/Industries";
+import IndustryDetail from "./pages/IndustryDetail";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -26,6 +30,20 @@ function AppRoutes() {
   }
   if (path === "/work/tribal-lingua-ai") {
     return <TribalLinguaCaseStudy />;
+  }
+  if (path === "/solutions") {
+    return <Solutions />;
+  }
+  if (path.startsWith("/solutions/")) {
+    const slug = path.replace("/solutions/", "").split("/")[0];
+    return <SolutionDetail slug={slug} />;
+  }
+  if (path === "/industries") {
+    return <Industries />;
+  }
+  if (path.startsWith("/industries/")) {
+    const slug = path.replace("/industries/", "").split("/")[0];
+    return <IndustryDetail slug={slug} />;
   }
 
   return <Home />;

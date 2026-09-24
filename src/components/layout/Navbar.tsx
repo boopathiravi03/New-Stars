@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Menu, X } from "lucide-react";
 import { Link, useRouter } from "../../router";
@@ -6,7 +6,8 @@ import { Link, useRouter } from "../../router";
 const NAV_LINKS = [
   { label: "WORK", href: "/work", isRoute: true },
   { label: "SERVICES", href: "/#services", isRoute: false },
-  { label: "SOLUTIONS", href: "/#what-we-build", isRoute: false },
+  { label: "SOLUTIONS", href: "/solutions", isRoute: true },
+  { label: "INDUSTRIES", href: "/industries", isRoute: true },
   { label: "PROCESS", href: "/#why-new-stars", isRoute: false },
   { label: "ABOUT", href: "/#why-new-stars", isRoute: false },
 ];
