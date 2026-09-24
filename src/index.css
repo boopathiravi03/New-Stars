@@ -1,16 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
-
 *,
 *::before,
 *::after {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html {
-  background: #05060A;
-  scroll-behavior: auto; /* Lenis handles smooth scroll */
 }
 
 html,
@@ -20,59 +11,21 @@ body,
   min-height: 100%;
 }
 
+html {
+  background: #05060A;
+}
+
 body {
+  margin: 0;
   background: #05060A;
   color: #F5F7FA;
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
-  line-height: 1.6;
 }
 
 button,
 a {
   font: inherit;
-  cursor: pointer;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-button {
-  border: none;
-  background: none;
-  outline: none;
-}
-
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid rgba(160, 184, 255, 0.7);
-  outline-offset: 3px;
-}
-
-img,
-svg {
-  display: block;
-  max-width: 100%;
-}
-
-/* Scrollbar */
-::-webkit-scrollbar {
-  width: 4px;
-}
-::-webkit-scrollbar-track {
-  background: #05060A;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(245, 247, 250, 0.1);
-  border-radius: 2px;
-}
-
-/* Selection */
-::selection {
-  background: rgba(79, 125, 255, 0.3);
-  color: #F5F7FA;
 }
