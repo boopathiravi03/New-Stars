@@ -2,6 +2,7 @@
 import Hero from "../components/hero/Hero";
 import WhatWeBuild from "../components/sections/WhatWeBuild";
 import Services from "../components/sections/Services";
+import SelectedWork from "../components/sections/SelectedWork";
 import WhyNewStars from "../components/sections/WhyNewStars";
 import CtaSection from "../components/sections/CtaSection";
 
@@ -19,10 +20,13 @@ export default function Home() {
         {/* Section 2: Services */}
         <Services />
 
-        {/* Section 3: Why New Stars */}
+        {/* Section 3: Selected Work */}
+        <SelectedWork />
+
+        {/* Section 4: Why New Stars */}
         <WhyNewStars />
 
-        {/* Section 4: Call to Action with Mini-Constellation 3D */}
+        {/* Section 5: CTA */}
         <CtaSection />
       </main>
     </>

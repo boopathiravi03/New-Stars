@@ -1,12 +1,20 @@
 ﻿import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Menu, X } from "lucide-react";
+import { Link, useRouter } from "../../router";
 
-const NAV_LINKS = ["WORK", "SERVICES", "SOLUTIONS", "PROCESS", "ABOUT"];
+const NAV_LINKS = [
+  { label: "WORK", href: "/work", isRoute: true },
+  { label: "SERVICES", href: "/#services", isRoute: false },
+  { label: "SOLUTIONS", href: "/#what-we-build", isRoute: false },
+  { label: "PROCESS", href: "/#why-new-stars", isRoute: false },
+  { label: "ABOUT", href: "/#why-new-stars", isRoute: false },
+];
 
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const { path, navigate } = useRouter();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 30);
@@ -29,6 +37,24 @@ export default function Navbar() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const handleNavClick = (href: string, isRoute: boolean) => {
+    setMenuOpen(false);
+    if (isRoute) {
+      navigate(href);
+    } else {
+      if (path !== "/") {
+        navigate("/");
+        setTimeout(() => {
+          const id = href.replace("/#", "");
+          document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+        }, 150);
+      } else {
+        const id = href.replace("/#", "");
+        document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+      }
+    }
+  };
+
   return (
     <>
       <header
@@ -40,7 +66,7 @@ export default function Navbar() {
           right: 0,
           zIndex: 100,
           transition: "background 0.3s ease, border-color 0.3s ease, backdrop-filter 0.3s ease, box-shadow 0.3s ease",
-          background: scrolled ? "rgba(255, 255, 255, 0.88)" : "transparent",
+          background: scrolled ? "rgba(255, 255, 255, 0.92)" : "transparent",
           backdropFilter: scrolled ? "blur(18px)" : "none",
           WebkitBackdropFilter: scrolled ? "blur(18px)" : "none",
           borderBottom: scrolled
@@ -63,8 +89,8 @@ export default function Navbar() {
           }}
         >
           {/* Brand Logo */}
-          <a
-            href="/"
+          <Link
+            to="/"
             style={{
               display: "flex",
               alignItems: "center",
@@ -88,7 +114,7 @@ export default function Navbar() {
             >
               ★
             </span>
-          </a>
+          </Link>
 
           {/* Desktop Navigation Links */}
           <nav aria-label="Main Navigation" className="ns-desktop-nav">
@@ -103,26 +129,34 @@ export default function Navbar() {
               }}
             >
               {NAV_LINKS.map((link) => (
-                <li key={link}>
+                <li key={link.label}>
                   <a
-                    href={`#${link.toLowerCase()}`}
+                    href={link.href}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNavClick(link.href, link.isRoute);
+                    }}
                     style={{
                       fontSize: "0.58rem",
                       fontWeight: 600,
                       letterSpacing: "0.2em",
-                      color: "#5F6470",
+                      color: path === link.href ? "#111216" : "#5F6470",
                       textTransform: "uppercase",
                       textDecoration: "none",
                       transition: "color 0.2s ease",
+                      borderBottom: path === link.href ? "1px solid #111216" : "1px solid transparent",
+                      paddingBottom: "2px",
                     }}
                     onMouseEnter={(e) => {
                       (e.target as HTMLElement).style.color = "#111216";
                     }}
                     onMouseLeave={(e) => {
-                      (e.target as HTMLElement).style.color = "#5F6470";
+                      if (path !== link.href) {
+                        (e.target as HTMLElement).style.color = "#5F6470";
+                      }
                     }}
                   >
-                    {link}
+                    {link.label}
                   </a>
                 </li>
               ))}
@@ -132,7 +166,7 @@ export default function Navbar() {
           {/* Desktop Right CTA + Mobile Toggle */}
           <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
             <a
-              href="#contact"
+              href="mailto:hello@newstars.studio"
               className="ns-desktop-cta"
               style={{
                 display: "inline-flex",
@@ -230,19 +264,22 @@ export default function Navbar() {
             >
               {NAV_LINKS.map((link, i) => (
                 <motion.li
-                  key={link}
+                  key={link.label}
                   initial={{ opacity: 0, x: -16 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.05 + i * 0.05, duration: 0.4 }}
                 >
                   <a
-                    href={`#${link.toLowerCase()}`}
-                    onClick={() => setMenuOpen(false)}
+                    href={link.href}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNavClick(link.href, link.isRoute);
+                    }}
                     style={{
                       fontSize: "clamp(2.2rem, 8vw, 3.5rem)",
                       fontWeight: 800,
                       letterSpacing: "-0.02em",
-                      color: "rgba(17, 18, 22, 0.25)",
+                      color: path === link.href ? "#111216" : "rgba(17, 18, 22, 0.28)",
                       textTransform: "uppercase",
                       display: "block",
                       lineHeight: 1.15,
@@ -253,17 +290,19 @@ export default function Navbar() {
                       (e.target as HTMLElement).style.color = "#111216";
                     }}
                     onMouseLeave={(e) => {
-                      (e.target as HTMLElement).style.color = "rgba(17, 18, 22, 0.25)";
+                      if (path !== link.href) {
+                        (e.target as HTMLElement).style.color = "rgba(17, 18, 22, 0.28)";
+                      }
                     }}
                   >
-                    {link}
+                    {link.label}
                   </a>
                 </motion.li>
               ))}
             </ul>
 
             <motion.a
-              href="#contact"
+              href="mailto:hello@newstars.studio"
               onClick={() => setMenuOpen(false)}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
