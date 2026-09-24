@@ -52,22 +52,24 @@ export default function MagneticButton({
     textDecoration: "none",
     position: "relative",
     overflow: "hidden",
-    transition: "background 0.25s ease, border-color 0.25s ease, color 0.25s ease",
+    borderRadius: "2px",
+    transition: "background 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease",
   };
 
   const primaryStyle: CSSProperties = {
     ...base,
-    background: isHovered ? "#EAEFF9" : "#F5F7FA",
-    color: "#05060A",
-    border: "1px solid transparent",
-    boxShadow: isHovered ? "0 4px 20px rgba(245,247,250,0.12)" : "none",
+    background: isHovered ? "#22252A" : "#111216",
+    color: "#FFFFFF",
+    border: "1px solid #111216",
+    boxShadow: isHovered ? "0 4px 16px rgba(17, 18, 22, 0.14)" : "none",
   };
 
   const secondaryStyle: CSSProperties = {
     ...base,
-    background: isHovered ? "rgba(245,247,250,0.04)" : "transparent",
-    color: isHovered ? "#F5F7FA" : "rgba(245,247,250,0.72)",
-    border: isHovered ? "1px solid rgba(245,247,250,0.45)" : "1px solid rgba(245,247,250,0.18)",
+    background: isHovered ? "#FFFFFF" : "transparent",
+    color: "#111216",
+    border: isHovered ? "1px solid #C4C9D3" : "1px solid #E4E7EC",
+    boxShadow: isHovered ? "0 2px 10px rgba(17, 18, 22, 0.04)" : "none",
   };
 
   return (

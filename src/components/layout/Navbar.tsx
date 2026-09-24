@@ -9,7 +9,7 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 40);
+    const onScroll = () => setScrolled(window.scrollY > 30);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
@@ -39,13 +39,14 @@ export default function Navbar() {
           left: 0,
           right: 0,
           zIndex: 100,
-          transition: "background 0.35s ease, border-color 0.35s ease, backdrop-filter 0.35s ease",
-          background: scrolled ? "rgba(5, 6, 10, 0.85)" : "transparent",
+          transition: "background 0.3s ease, border-color 0.3s ease, backdrop-filter 0.3s ease, box-shadow 0.3s ease",
+          background: scrolled ? "rgba(255, 255, 255, 0.88)" : "transparent",
           backdropFilter: scrolled ? "blur(18px)" : "none",
           WebkitBackdropFilter: scrolled ? "blur(18px)" : "none",
           borderBottom: scrolled
-            ? "1px solid rgba(245, 247, 250, 0.07)"
+            ? "1px solid #E4E7EC"
             : "1px solid transparent",
+          boxShadow: scrolled ? "0 2px 14px rgba(17, 18, 22, 0.03)" : "none",
         }}
       >
         <div
@@ -71,7 +72,7 @@ export default function Navbar() {
               fontSize: "0.78rem",
               fontWeight: 800,
               letterSpacing: "0.2em",
-              color: "#F5F7FA",
+              color: "#111216",
               textTransform: "uppercase",
               textDecoration: "none",
             }}
@@ -80,7 +81,7 @@ export default function Navbar() {
             <span>NEW STARS</span>
             <span
               style={{
-                color: "rgba(160, 184, 255, 0.85)",
+                color: "#3B66FF",
                 fontSize: "0.95rem",
                 lineHeight: 1,
               }}
@@ -109,16 +110,16 @@ export default function Navbar() {
                       fontSize: "0.58rem",
                       fontWeight: 600,
                       letterSpacing: "0.2em",
-                      color: "rgba(245, 247, 250, 0.52)",
+                      color: "#5F6470",
                       textTransform: "uppercase",
                       textDecoration: "none",
                       transition: "color 0.2s ease",
                     }}
                     onMouseEnter={(e) => {
-                      (e.target as HTMLElement).style.color = "#F5F7FA";
+                      (e.target as HTMLElement).style.color = "#111216";
                     }}
                     onMouseLeave={(e) => {
-                      (e.target as HTMLElement).style.color = "rgba(245, 247, 250, 0.52)";
+                      (e.target as HTMLElement).style.color = "#5F6470";
                     }}
                   >
                     {link}
@@ -142,20 +143,24 @@ export default function Navbar() {
                 fontWeight: 700,
                 letterSpacing: "0.16em",
                 textTransform: "uppercase",
-                color: "#F5F7FA",
-                border: "1px solid rgba(245, 247, 250, 0.2)",
+                color: "#111216",
+                border: "1px solid #E4E7EC",
+                background: "#FFFFFF",
+                borderRadius: "2px",
                 textDecoration: "none",
-                transition: "border-color 0.25s ease, background 0.25s ease, color 0.25s ease",
+                transition: "border-color 0.25s ease, background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease",
               }}
               onMouseEnter={(e) => {
                 const el = e.currentTarget;
-                el.style.borderColor = "rgba(245, 247, 250, 0.55)";
-                el.style.background = "rgba(245, 247, 250, 0.04)";
+                el.style.borderColor = "#111216";
+                el.style.background = "#111216";
+                el.style.color = "#FFFFFF";
               }}
               onMouseLeave={(e) => {
                 const el = e.currentTarget;
-                el.style.borderColor = "rgba(245, 247, 250, 0.2)";
-                el.style.background = "transparent";
+                el.style.borderColor = "#E4E7EC";
+                el.style.background = "#FFFFFF";
+                el.style.color = "#111216";
               }}
             >
               <span>START A PROJECT</span>
@@ -174,7 +179,7 @@ export default function Navbar() {
                 justifyContent: "center",
                 width: "40px",
                 height: "40px",
-                color: "#F5F7FA",
+                color: "#111216",
                 background: "none",
                 border: "none",
                 cursor: "pointer",
@@ -197,12 +202,12 @@ export default function Navbar() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.28 }}
+            transition={{ duration: 0.25 }}
             style={{
               position: "fixed",
               inset: 0,
               zIndex: 99,
-              background: "rgba(5, 6, 10, 0.98)",
+              background: "rgba(255, 255, 255, 0.98)",
               backdropFilter: "blur(24px)",
               WebkitBackdropFilter: "blur(24px)",
               display: "flex",
@@ -237,7 +242,7 @@ export default function Navbar() {
                       fontSize: "clamp(2.2rem, 8vw, 3.5rem)",
                       fontWeight: 800,
                       letterSpacing: "-0.02em",
-                      color: "rgba(245, 247, 250, 0.24)",
+                      color: "rgba(17, 18, 22, 0.25)",
                       textTransform: "uppercase",
                       display: "block",
                       lineHeight: 1.15,
@@ -245,10 +250,10 @@ export default function Navbar() {
                       transition: "color 0.2s ease",
                     }}
                     onMouseEnter={(e) => {
-                      (e.target as HTMLElement).style.color = "#F5F7FA";
+                      (e.target as HTMLElement).style.color = "#111216";
                     }}
                     onMouseLeave={(e) => {
-                      (e.target as HTMLElement).style.color = "rgba(245, 247, 250, 0.24)";
+                      (e.target as HTMLElement).style.color = "rgba(17, 18, 22, 0.25)";
                     }}
                   >
                     {link}
@@ -271,10 +276,11 @@ export default function Navbar() {
                 fontSize: "0.68rem",
                 fontWeight: 700,
                 letterSpacing: "0.18em",
-                color: "#F5F7FA",
+                color: "#FFFFFF",
+                background: "#111216",
                 textTransform: "uppercase",
-                border: "1px solid rgba(245, 247, 250, 0.28)",
                 padding: "0.85rem 1.85rem",
+                borderRadius: "2px",
                 textDecoration: "none",
               }}
             >

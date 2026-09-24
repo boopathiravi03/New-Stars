@@ -10,8 +10,7 @@ interface ConstellationProps {
   reduced?: boolean;
 }
 
-// Sophisticated 3D constellation layout with Z-depth variation
-// Designed to sit on the right 55% of viewport without encroaching on headline
+// 3D constellation layout tuned for right 55% desktop composition
 const NODES = [
   { label: "AI",         position: [ 0.05,  1.25,  0.35] as [number, number, number], orbitSpeed: 0.18, orbitOffset: 0.0 },
   { label: "WEB",        position: [-0.75,  0.42, -0.22] as [number, number, number], orbitSpeed: 0.24, orbitOffset: 1.1 },
@@ -21,7 +20,6 @@ const NODES = [
   { label: "AUTOMATION", position: [ 1.15, -0.55, -0.15] as [number, number, number], orbitSpeed: 0.27, orbitOffset: 5.3 },
 ];
 
-// Refined, intentional astronomical connections
 const LINE_PAIRS: [number, number][] = [
   [0, 1], // AI — WEB
   [0, 2], // AI — MOBILE
@@ -29,14 +27,13 @@ const LINE_PAIRS: [number, number][] = [
   [2, 5], // MOBILE — AUTOMATION
   [3, 4], // CLOUD — SAAS
   [4, 5], // SAAS — AUTOMATION
-  [1, 4], // WEB — SAAS (diagonal stabilization chord)
+  [1, 4], // WEB — SAAS
 ];
 
-// Orbital rings with distinct inclinations
 const RINGS = [
-  { r: 0.35, tube: 0.0022, rx: Math.PI / 2.2, ry: 0.15, rz: 0.35,  op: 0.15 },
-  { r: 0.55, tube: 0.0018, rx: Math.PI / 3.2, ry: 0.45, rz: -0.2, op: 0.09 },
-  { r: 0.78, tube: 0.0014, rx: Math.PI / 1.8, ry: -0.3, rz: 0.65,  op: 0.05 },
+  { r: 0.35, tube: 0.0022, rx: Math.PI / 2.2, ry: 0.15, rz: 0.35,  op: 0.22 },
+  { r: 0.55, tube: 0.0018, rx: Math.PI / 3.2, ry: 0.45, rz: -0.2, op: 0.15 },
+  { r: 0.78, tube: 0.0014, rx: Math.PI / 1.8, ry: -0.3, rz: 0.65,  op: 0.09 },
 ];
 
 export default function Constellation({
@@ -47,22 +44,22 @@ export default function Constellation({
   const groupRef = useRef<THREE.Group>(null);
   const nucleusGroupRef = useRef<THREE.Group>(null);
 
-  // Layer 1: Core
+  // Layer 1: Luminous White Core
   const coreRef = useRef<THREE.Mesh>(null);
   const coreMat = useRef<THREE.MeshStandardMaterial>(null);
 
-  // Layer 2: Energy shell
+  // Layer 2: Translucent Energy Shell
   const shellRef = useRef<THREE.Mesh>(null);
   const shellMat = useRef<THREE.MeshBasicMaterial>(null);
 
-  // Layer 3: Orbital rings
+  // Layer 3: Thin Orbital Rings
   const ringMats = useRef<(THREE.MeshBasicMaterial | null)[]>([null, null, null]);
 
-  // Layer 4: Swarm particles
+  // Layer 4: Micro Swarm
   const swarmRef = useRef<THREE.Points>(null);
   const swarmMat = useRef<THREE.PointsMaterial>(null);
 
-  // Layer 5: Ambient radial glows
+  // Layer 5: Ambient Glows
   const glowARef = useRef<THREE.Mesh>(null);
   const glowAMat = useRef<THREE.MeshBasicMaterial>(null);
   const glowBMat = useRef<THREE.MeshBasicMaterial>(null);
@@ -72,7 +69,6 @@ export default function Constellation({
 
   const anim = useRef({ core: 0, rings: 0, lines: 0, nodes: 0, swarm: 0 });
 
-  // Generate Layer 4 micro-particle swarm around nucleus
   const swarmGeo = useMemo(() => {
     const count = 36;
     const g = new THREE.BufferGeometry();
@@ -91,7 +87,6 @@ export default function Constellation({
     return g;
   }, []);
 
-  // Constellation lines
   const lineObjects = useMemo(() => {
     return LINE_PAIRS.map(([a, b]) => {
       const geo = new THREE.BufferGeometry().setFromPoints([
@@ -99,24 +94,22 @@ export default function Constellation({
         new THREE.Vector3(...NODES[b].position),
       ]);
       const mat = new THREE.LineBasicMaterial({
-        color: "#4A6E9E",
+        color: "#6D87A8",
         transparent: true,
         opacity: 0,
-        blending: THREE.AdditiveBlending,
       });
       lineMats.current.push(mat);
       return new THREE.Line(geo, mat);
     });
   }, []);
 
-  // Entrance timeline
   useEffect(() => {
     const a = anim.current;
-    gsap.to(a, { core: 1, duration: 1.1, delay: 0.4, ease: "power2.inOut" });
-    gsap.to(a, { rings: 1, duration: 0.9, delay: 0.9, ease: "power2.out" });
-    gsap.to(a, { swarm: 1, duration: 1.0, delay: 1.1, ease: "power2.out" });
-    gsap.to(a, { lines: 1, duration: 0.8, delay: 1.4, ease: "power2.out" });
-    gsap.to(a, { nodes: 1, duration: 0.9, delay: 1.9, ease: "power2.out" });
+    gsap.to(a, { core: 1, duration: 1.1, delay: 0.3, ease: "power2.inOut" });
+    gsap.to(a, { rings: 1, duration: 0.9, delay: 0.7, ease: "power2.out" });
+    gsap.to(a, { swarm: 1, duration: 1.0, delay: 0.9, ease: "power2.out" });
+    gsap.to(a, { lines: 1, duration: 0.8, delay: 1.2, ease: "power2.out" });
+    gsap.to(a, { nodes: 1, duration: 0.9, delay: 1.6, ease: "power2.out" });
   }, []);
 
   useFrame(({ clock }) => {
@@ -127,7 +120,6 @@ export default function Constellation({
     const mx = mouseRef.current.x;
     const my = mouseRef.current.y;
 
-    // Multi-speed parallax: Whole constellation group follows cursor smoothly
     if (groupRef.current && !reduced) {
       groupRef.current.rotation.y = THREE.MathUtils.lerp(
         groupRef.current.rotation.y,
@@ -141,60 +133,59 @@ export default function Constellation({
       );
     }
 
-    // Micro-parallax on central nucleus
     if (nucleusGroupRef.current && !reduced) {
       nucleusGroupRef.current.position.x = mx * 0.02;
       nucleusGroupRef.current.position.y = -my * 0.02;
     }
 
-    // Layer 1: Core dual-axis slow rotation & emission
+    // Layer 1: Core
     if (coreRef.current) {
       coreRef.current.rotation.y = t * 0.12;
       coreRef.current.rotation.x = t * 0.08;
     }
     if (coreMat.current) {
       coreMat.current.opacity = a.core;
-      coreMat.current.emissiveIntensity = a.core * (1.1 + Math.sin(t * 1.5) * 0.15);
+      coreMat.current.emissiveIntensity = a.core * (0.35 + Math.sin(t * 1.5) * 0.1);
     }
 
-    // Layer 2: Energy shell breathing rotation
+    // Layer 2: Energy shell
     if (shellRef.current) {
       shellRef.current.rotation.y = -t * 0.09;
       shellRef.current.rotation.z = t * 0.05;
       shellRef.current.scale.setScalar(1 + Math.sin(t * 0.8) * 0.04);
     }
     if (shellMat.current) {
-      shellMat.current.opacity = a.core * 0.11;
+      shellMat.current.opacity = a.core * 0.18;
     }
 
-    // Layer 3: Orbital rings opacity
+    // Layer 3: Rings
     ringMats.current.forEach((mat, i) => {
       if (mat) mat.opacity = a.rings * RINGS[i].op;
     });
 
-    // Layer 4: Micro-swarm orbital motion
+    // Layer 4: Swarm
     if (swarmRef.current) {
-      swarmRef.current.rotation.y = t * 0.15;
-      swarmRef.current.rotation.z = t * 0.06;
+      swarmRef.current.rotation.y = t * 0.14;
+      swarmRef.current.rotation.z = t * 0.05;
     }
     if (swarmMat.current) {
-      swarmMat.current.opacity = a.swarm * 0.38;
+      swarmMat.current.opacity = a.swarm * 0.45;
     }
 
-    // Layer 5: Radial glows
+    // Layer 5: Radial glows (delicate electric blue & violet on light surface)
     if (glowARef.current) {
       glowARef.current.scale.setScalar(1 + Math.sin(t * 0.6) * 0.04);
     }
     if (glowAMat.current) {
-      glowAMat.current.opacity = a.core * 0.1;
+      glowAMat.current.opacity = a.core * 0.08;
     }
     if (glowBMat.current) {
-      glowBMat.current.opacity = a.core * 0.045;
+      glowBMat.current.opacity = a.core * 0.04;
     }
 
-    // Constellation lines opacity
+    // Line opacities for light theme
     lineMats.current.forEach((mat) => {
-      mat.opacity = a.lines * 0.15;
+      mat.opacity = a.lines * 0.32;
     });
   });
 
@@ -202,43 +193,43 @@ export default function Constellation({
 
   return (
     <group ref={groupRef}>
-      {/* Cinematic subtle lighting */}
-      <ambientLight intensity={0.16} />
-      <pointLight position={[0, 0, 2]} intensity={0.9} color="#4F7DFF" distance={6} />
-      <pointLight position={[2, 1, 1]} intensity={0.35} color="#A8C0FF" distance={5} />
+      {/* Light-theme balanced studio lighting */}
+      <ambientLight intensity={0.85} />
+      <directionalLight position={[3, 5, 4]} intensity={0.9} color="#FFFFFF" />
+      <pointLight position={[0, 0, 2]} intensity={0.8} color="#3B66FF" distance={5} />
+      <pointLight position={[2, 1, 1]} intensity={0.5} color="#8B5CF6" distance={5} />
 
-      {/* CENTRAL DIGITAL INTELLIGENCE NUCLEUS */}
+      {/* CENTRAL DIGITAL INTELLIGENCE NUCLEUS — LIGHT THEME */}
       <group ref={nucleusGroupRef}>
-        {/* Layer 1: Crystalline Luminous Core */}
+        {/* Layer 1: Luminous White Crystalline Core */}
         <mesh ref={coreRef}>
-          <icosahedronGeometry args={[0.095, 1]} />
+          <icosahedronGeometry args={[0.098, 1]} />
           <meshStandardMaterial
             ref={coreMat}
-            color="#DCE8FF"
-            emissive="#3B62FF"
-            emissiveIntensity={0}
-            roughness={0.2}
-            metalness={0.8}
+            color="#FFFFFF"
+            emissive="#3B66FF"
+            emissiveIntensity={0.35}
+            roughness={0.12}
+            metalness={0.85}
             transparent
             opacity={0}
           />
         </mesh>
 
-        {/* Layer 2: Translucent Energy Shell */}
+        {/* Layer 2: Translucent Electric Blue Wireframe Energy Shell */}
         <mesh ref={shellRef}>
           <icosahedronGeometry args={[0.155, 2]} />
           <meshBasicMaterial
             ref={shellMat}
-            color="#688DFF"
+            color="#3B66FF"
             transparent
             opacity={0}
             wireframe
             depthWrite={false}
-            blending={THREE.AdditiveBlending}
           />
         </mesh>
 
-        {/* Layer 3: Thin Digital Orbital Rings */}
+        {/* Layer 3: Thin Digital Orbital Rings (Slate-Blue) */}
         {RINGS.map((ring, i) => (
           <mesh key={i} rotation={[ring.rx, ring.ry, ring.rz]}>
             <torusGeometry args={[ring.r, ring.tube, 8, 90]} />
@@ -246,7 +237,7 @@ export default function Constellation({
               ref={(el) => {
                 ringMats.current[i] = el;
               }}
-              color="#5F82C9"
+              color="#758FA8"
               transparent
               opacity={0}
               depthWrite={false}
@@ -254,31 +245,29 @@ export default function Constellation({
           </mesh>
         ))}
 
-        {/* Layer 4: Micro-Particle Nucleus Swarm */}
+        {/* Layer 4: Micro-Particle Nucleus Swarm (Electric Blue) */}
         <points ref={swarmRef} geometry={swarmGeo}>
           <pointsMaterial
             ref={swarmMat}
-            size={0.011}
+            size={0.012}
             sizeAttenuation={true}
-            color="#8DB2FF"
+            color="#3B66FF"
             transparent
             opacity={0}
             depthWrite={false}
-            blending={THREE.AdditiveBlending}
           />
         </points>
 
-        {/* Layer 5: Subtle Radial Atmospheric Halo */}
+        {/* Layer 5: Subtle Light Atmospheric Halos */}
         <mesh ref={glowARef}>
-          <sphereGeometry args={[0.24, 24, 24]} />
+          <sphereGeometry args={[0.26, 24, 24]} />
           <meshBasicMaterial
             ref={glowAMat}
-            color="#466CDB"
+            color="#3B66FF"
             transparent
             opacity={0}
             depthWrite={false}
             side={THREE.BackSide}
-            blending={THREE.AdditiveBlending}
           />
         </mesh>
 
@@ -286,12 +275,11 @@ export default function Constellation({
           <sphereGeometry args={[0.42, 20, 20]} />
           <meshBasicMaterial
             ref={glowBMat}
-            color="#223685"
+            color="#8B5CF6"
             transparent
             opacity={0}
             depthWrite={false}
             side={THREE.BackSide}
-            blending={THREE.AdditiveBlending}
           />
         </mesh>
       </group>

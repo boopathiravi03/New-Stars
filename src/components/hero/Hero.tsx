@@ -29,7 +29,7 @@ function StaticFallback() {
         position: "absolute",
         inset: 0,
         background:
-          "radial-gradient(ellipse 55% 65% at 75% 45%, rgba(60,90,200,0.08) 0%, transparent 65%)",
+          "radial-gradient(ellipse 55% 65% at 75% 45%, rgba(59, 102, 255, 0.05) 0%, transparent 65%)",
         pointerEvents: "none",
       }}
     />
@@ -89,7 +89,7 @@ export default function Hero() {
         width: "100%",
         minHeight: "100vh",
         overflow: "hidden",
-        background: "#05060A",
+        background: "linear-gradient(180deg, #F7F8FA 0%, #FFFFFF 100%)",
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
@@ -101,7 +101,7 @@ export default function Hero() {
         <HeroScene isMobile={isMobile} reduced={prefersReducedMotion} />
       </WebGLBoundary>
 
-      {/* Atmospheric lighting gradient: protects left-side typography contrast while leaving right 3D bright */}
+      {/* Atmospheric lighting gradient for light theme */}
       <div
         aria-hidden="true"
         style={{
@@ -110,9 +110,9 @@ export default function Hero() {
           zIndex: 2,
           pointerEvents: "none",
           background: isMobile
-            ? "radial-gradient(ellipse 90% 60% at 50% 25%, rgba(5,6,10,0.88) 10%, rgba(5,6,10,0.5) 70%, transparent 100%)"
-            : `radial-gradient(ellipse 52% 90% at 0% 50%, rgba(5,6,10,0.92) 20%, rgba(5,6,10,0.45) 60%, transparent 85%),
-               radial-gradient(ellipse 100% 25% at 50% 100%, rgba(5,6,10,0.95) 0%, transparent 75%)`,
+            ? "radial-gradient(ellipse 90% 60% at 50% 25%, rgba(247,248,250,0.92) 10%, rgba(247,248,250,0.6) 70%, transparent 100%)"
+            : `radial-gradient(ellipse 50% 85% at 0% 50%, rgba(247,248,250,0.95) 25%, rgba(247,248,250,0.5) 65%, transparent 85%),
+               radial-gradient(ellipse 70% 60% at 85% 40%, rgba(59,102,255,0.035) 0%, transparent 65%)`,
         }}
       />
 
@@ -150,7 +150,7 @@ export default function Hero() {
               fontWeight: 600,
               letterSpacing: "0.24em",
               textTransform: "uppercase",
-              color: "rgba(160, 184, 255, 0.72)",
+              color: "#5F6470",
             }}
           >
             <span
@@ -159,7 +159,7 @@ export default function Hero() {
                 display: "inline-block",
                 width: "18px",
                 height: "1px",
-                background: "rgba(160, 184, 255, 0.5)",
+                background: "#3B66FF",
               }}
             />
             Software &amp; Product Studio
@@ -177,7 +177,7 @@ export default function Hero() {
             fontWeight: 900,
             lineHeight: 0.93,
             letterSpacing: "-0.035em",
-            color: "#F5F7FA",
+            color: "#111216",
             textTransform: "uppercase",
             maxWidth: isMobile ? "100%" : "48%",
             opacity: 0,
@@ -202,7 +202,7 @@ export default function Hero() {
             style={{
               fontSize: "clamp(0.88rem, 1.2vw, 1.02rem)",
               lineHeight: 1.62,
-              color: "rgba(245, 247, 250, 0.68)",
+              color: "#5F6470",
               margin: 0,
               fontWeight: 400,
             }}
@@ -214,7 +214,7 @@ export default function Hero() {
               marginTop: "0.6rem",
               fontSize: "clamp(0.78rem, 0.95vw, 0.86rem)",
               lineHeight: 1.65,
-              color: "rgba(245, 247, 250, 0.36)",
+              color: "#8A909B",
               margin: "0.6rem 0 0",
               fontWeight: 400,
             }}
@@ -224,7 +224,7 @@ export default function Hero() {
           </p>
         </div>
 
-        {/* CTAs — Completely visible in first fold */}
+        {/* CTAs */}
         <div
           ref={buttonsRef}
           style={{
@@ -257,7 +257,7 @@ export default function Hero() {
         </div>
       </div>
 
-      {/* Cinematic bottom fade into What We Build */}
+      {/* Subtle bottom fade into What We Build */}
       <div
         aria-hidden="true"
         style={{
@@ -265,8 +265,8 @@ export default function Hero() {
           bottom: 0,
           left: 0,
           right: 0,
-          height: "140px",
-          background: "linear-gradient(to bottom, transparent, #05060A)",
+          height: "120px",
+          background: "linear-gradient(to bottom, transparent, #FFFFFF)",
           zIndex: 8,
           pointerEvents: "none",
         }}
