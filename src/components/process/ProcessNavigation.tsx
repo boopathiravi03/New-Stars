@@ -1,27 +1,22 @@
-﻿import { useState } from "react";
-import { PROCESS_STEPS } from "../../data/processData";
+﻿import { PROCESS_STAGES } from "../../data/processData";
 
 interface ProcessNavigationProps {
-  activeStep: number;
-  onSelectStep: (index: number) => void;
+  activeStageIndex: number;
+  onSelectStage: (index: number) => void;
 }
 
-export default function ProcessNavigation({ activeStep, onSelectStep }: ProcessNavigationProps) {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-
+export default function ProcessNavigation({ activeStageIndex, onSelectStage }: ProcessNavigationProps) {
   return (
-    <aside
-      aria-label="Process Navigation"
+    <nav
+      aria-label="Process Stages"
       style={{
-        position: "sticky",
-        top: "120px",
         display: "flex",
         flexDirection: "column",
         gap: "1.75rem",
-        paddingRight: "2rem",
+        position: "relative",
       }}
     >
-      {/* Section Sub-heading */}
+      {/* Category Heading */}
       <div>
         <span
           style={{
@@ -34,93 +29,96 @@ export default function ProcessNavigation({ activeStep, onSelectStep }: ProcessN
             marginBottom: "0.4rem",
           }}
         >
-          PHASES & MILESTONES
+          SEVEN STAGES
         </span>
         <h3
           style={{
-            fontSize: "1.1rem",
-            fontWeight: 800,
+            fontSize: "1.05rem",
+            fontWeight: 900,
             letterSpacing: "-0.01em",
             color: "#111216",
             margin: 0,
             textTransform: "uppercase",
           }}
         >
-          THE 7 STAGES
+          PRODUCT JOURNEY
         </h3>
       </div>
 
-      {/* Navigation List with vertical progress track */}
-      <div style={{ position: "relative", paddingLeft: "1.75rem" }}>
-        {/* Continuous vertical track background */}
+      {/* Vertical Navigation Track with Progress Line */}
+      <div style={{ position: "relative", paddingLeft: "1.6rem" }}>
+        {/* Continuous background track line */}
         <div
           style={{
             position: "absolute",
-            left: "6px",
+            left: "5px",
             top: "8px",
-            bottom: "8px",
+            bottom: "10px",
             width: "2px",
-            background: "#E3E6EB",
+            background: "#E5E7EB",
           }}
         />
 
-        {/* Animated fill track based on activeStep */}
+        {/* Animated fill track based on activeStageIndex */}
         <div
           style={{
             position: "absolute",
-            left: "6px",
+            left: "5px",
             top: "8px",
             width: "2px",
-            height: `${(activeStep / (PROCESS_STEPS.length - 1)) * 100}%`,
+            height: `${(activeStageIndex / (PROCESS_STAGES.length - 1)) * 100}%`,
             background: "linear-gradient(to bottom, #3B66FF, #8B5CF6)",
-            transition: "height 0.4s cubic-bezier(0.16, 1, 0.3, 1)",
+            transition: "height 0.35s cubic-bezier(0.16, 1, 0.3, 1)",
           }}
         />
 
         {/* Nav Items */}
-        <nav aria-label="Process Steps" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-          {PROCESS_STEPS.map((step, idx) => {
-            const isActive = activeStep === idx;
-            const isHovered = hoveredIdx === idx;
-            const isPassed = activeStep >= idx;
+        <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+          {PROCESS_STAGES.map((stage, idx) => {
+            const isActive = activeStageIndex === idx;
+            const isPassed = activeStageIndex >= idx;
 
             return (
-              <div
-                key={step.slug}
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                onClick={() => onSelectStep(idx)}
+              <button
+                key={stage.slug}
+                onClick={() => onSelectStage(idx)}
                 style={{
                   position: "relative",
+                  background: "transparent",
+                  border: "none",
+                  padding: 0,
                   cursor: "pointer",
-                  userSelect: "none",
-                  transition: "transform 0.25s ease",
-                  transform: isHovered ? "translateX(4px)" : "none",
+                  textAlign: "left",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.6rem",
+                  outline: "none",
                 }}
               >
-                {/* Node Point on the vertical track */}
+                {/* Node marker on vertical line */}
                 <div
                   style={{
                     position: "absolute",
-                    left: "-1.75rem",
-                    top: "3px",
-                    width: "14px",
-                    height: "14px",
+                    left: "-1.6rem",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    width: "12px",
+                    height: "12px",
                     borderRadius: "50%",
+                    background: "#FFFFFF",
+                    border: `2px solid ${isActive ? "#3B66FF" : isPassed ? "#8B5CF6" : "#E5E7EB"}`,
+                    boxShadow: isActive ? "0 0 10px rgba(59, 102, 255, 0.5)" : "none",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    background: "#FFFFFF",
-                    border: `2px solid ${isActive ? "#3B66FF" : isPassed ? "#8B5CF6" : "#E3E6EB"}`,
-                    boxShadow: isActive ? "0 0 10px rgba(59, 102, 255, 0.5)" : "none",
                     transition: "all 0.3s ease",
                   }}
                 >
                   {isActive && (
                     <div
                       style={{
-                        width: "6px",
-                        height: "6px",
+                        width: "4px",
+                        height: "4px",
                         borderRadius: "50%",
                         background: "#3B66FF",
                       }}
@@ -128,75 +126,49 @@ export default function ProcessNavigation({ activeStep, onSelectStep }: ProcessN
                   )}
                 </div>
 
-                {/* Step Item Text */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-                    <span
-                      style={{
-                        fontSize: "0.6rem",
-                        fontWeight: 700,
-                        letterSpacing: "0.14em",
-                        color: isActive ? "#3B66FF" : "#626875",
-                      }}
-                    >
-                      {step.number}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: "0.82rem",
-                        fontWeight: isActive ? 800 : 600,
-                        letterSpacing: "0.12em",
-                        color: isActive ? "#111216" : "#626875",
-                        textTransform: "uppercase",
-                        transition: "color 0.2s ease",
-                      }}
-                    >
-                      {step.slug}
-                    </span>
-                  </div>
+                {/* Stage Text */}
+                <span
+                  style={{
+                    fontSize: "0.62rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.14em",
+                    color: isActive ? "#3B66FF" : "#646A76",
+                    transition: "color 0.2s ease",
+                  }}
+                >
+                  {stage.number}
+                </span>
 
-                  {/* Microinteraction on Hover or Active: short action + small arrow */}
-                  <div
+                <span
+                  style={{
+                    fontSize: "0.82rem",
+                    fontWeight: isActive ? 800 : 600,
+                    letterSpacing: "0.1em",
+                    color: isActive ? "#111216" : "#646A76",
+                    textTransform: "uppercase",
+                    transition: "color 0.2s ease",
+                  }}
+                >
+                  {stage.slug}
+                </span>
+
+                {/* Blue accent line on active */}
+                {isActive && (
+                  <span
                     style={{
-                      overflow: "hidden",
-                      maxHeight: isHovered || isActive ? "24px" : "0px",
-                      opacity: isHovered || isActive ? 1 : 0,
-                      transition: "all 0.3s ease",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.35rem",
-                      fontSize: "0.64rem",
-                      fontWeight: 500,
-                      color: isActive ? "#3B66FF" : "#111216",
+                      width: "16px",
+                      height: "2px",
+                      background: "#3B66FF",
+                      borderRadius: "1px",
+                      marginLeft: "0.3rem",
                     }}
-                  >
-                    <span>{step.shortAction}</span>
-                    <span style={{ fontSize: "0.75rem", transform: "translateY(-0.5px)" }}>→</span>
-                  </div>
-                </div>
-              </div>
+                  />
+                )}
+              </button>
             );
           })}
-        </nav>
-      </div>
-
-      {/* Auxiliary Note */}
-      <div
-        style={{
-          marginTop: "1rem",
-          padding: "1rem",
-          background: "#F7F8FA",
-          border: "1px solid #E3E6EB",
-          borderRadius: "2px",
-        }}
-      >
-        <div style={{ fontSize: "0.52rem", fontWeight: 700, letterSpacing: "0.16em", color: "#626875", textTransform: "uppercase", marginBottom: "0.25rem" }}>
-          CONTINUOUS FEEDBACK
-        </div>
-        <div style={{ fontSize: "0.7rem", lineHeight: 1.5, color: "#111216" }}>
-          Scroll or click any phase to inspect architectural deliverables and systems.
         </div>
       </div>
-    </aside>
+    </nav>
   );
 }

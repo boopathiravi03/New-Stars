@@ -1,14 +1,16 @@
-﻿export interface ProcessStep {
+﻿export interface ProcessStageItem {
   number: string;
   slug: string;
-  phaseLabel: string;
+  label: string;
   heading: string;
   description: string;
+  focus: string[];
   deliverables: string[];
+  visualState: "star" | "network" | "product" | "system" | "scanner" | "launch" | "constellation";
+  visualLabel: string;
+  tangibleOutput?: string;
+  shortAction?: string;
   meaning?: string;
-  shortAction: string;
-  tangibleOutput: string;
-  techNodes?: string[];
 }
 
 export interface ProcessPrinciple {
@@ -17,128 +19,185 @@ export interface ProcessPrinciple {
   description: string;
 }
 
-export const PROCESS_STEPS: ProcessStep[] = [
+export const PROCESS_STAGES: ProcessStageItem[] = [
   {
     number: "01",
     slug: "discover",
-    phaseLabel: "01 / DISCOVER",
-    heading: "UNDERSTAND\nTHE PROBLEM.",
-    description: "Before writing code, we understand the business, users, constraints and opportunity.",
-    shortAction: "Understand the problem",
-    meaning: "WE FIND THE SIGNAL.",
-    tangibleOutput: "Insights",
-    deliverables: [
-      "Discovery Workshop",
-      "User & Market Research",
-      "Problem Definition",
+    label: "01 / DISCOVER",
+    heading: "START WITH\nTHE RIGHT QUESTIONS.",
+    description: "Before writing code, we understand the problem, the users, the business context and the opportunity.",
+    focus: [
+      "Problem Discovery",
+      "User Research",
+      "Market Understanding",
       "Technical Feasibility",
-      "Initial Product Direction"
-    ]
+      "Opportunity Mapping"
+    ],
+    deliverables: [
+      "Problem Definition",
+      "User Insights",
+      "Initial Requirements",
+      "Feasibility Notes"
+    ],
+    visualState: "star",
+    visualLabel: "ONE SMALL STAR",
+    tangibleOutput: "Insights",
+    shortAction: "Start with the right questions"
   },
   {
     number: "02",
     slug: "define",
-    phaseLabel: "02 / DEFINE",
-    heading: "TURN\nUNCERTAINTY\nINTO DIRECTION.",
-    description: "We transform research into a clear product scope, feature priorities and technical direction.",
-    shortAction: "Turn uncertainty into direction",
-    tangibleOutput: "Product Direction",
-    deliverables: [
-      "Product Requirements",
+    label: "02 / DEFINE",
+    heading: "TURN THE IDEA\nINTO A PLAN.",
+    description: "We convert research and ideas into a focused product direction with clear priorities.",
+    focus: [
+      "Product Strategy",
+      "Requirements",
       "Feature Prioritization",
       "User Flows",
-      "Technical Architecture",
-      "MVP Roadmap"
-    ]
+      "Technical Architecture"
+    ],
+    deliverables: [
+      "Product Scope",
+      "Feature Map",
+      "User Flows",
+      "Technical Direction"
+    ],
+    visualState: "network",
+    visualLabel: "CONNECTED NETWORK",
+    tangibleOutput: "Product Direction",
+    shortAction: "Turn the idea into a plan"
   },
   {
     number: "03",
     slug: "design",
-    phaseLabel: "03 / DESIGN",
-    heading: "DESIGN THE\nEXPERIENCE.",
-    description: "We design interfaces that make complex technology simple, useful and intuitive.",
-    shortAction: "Design intuitive interfaces",
-    tangibleOutput: "Prototype",
-    deliverables: [
-      "UX Architecture",
+    label: "03 / DESIGN",
+    heading: "MAKE IT\nUSEFUL AND BEAUTIFUL.",
+    description: "We design interfaces that make complex technology feel simple, intuitive and purposeful.",
+    focus: [
+      "UX Research",
+      "Information Architecture",
       "Wireframes",
       "UI Design",
-      "Design System",
-      "Interactive Prototype"
-    ]
+      "Design Systems",
+      "Prototyping"
+    ],
+    deliverables: [
+      "Wireframes",
+      "UI Screens",
+      "Prototype",
+      "Design System"
+    ],
+    visualState: "product",
+    visualLabel: "DIGITAL PRODUCT",
+    tangibleOutput: "Prototype",
+    shortAction: "Make it useful and beautiful"
   },
   {
     number: "04",
     slug: "build",
-    phaseLabel: "04 / BUILD",
+    label: "04 / BUILD",
     heading: "ENGINEER\nTHE PRODUCT.",
-    description: "Our engineers turn the approved product direction into a working digital system.",
-    shortAction: "Engineer the product",
-    tangibleOutput: "Working Product",
-    techNodes: ["WEB", "MOBILE", "API", "DATABASE", "AI", "CLOUD"],
-    deliverables: [
+    description: "Our engineers turn validated designs into reliable, scalable software.",
+    focus: [
       "Frontend",
       "Backend",
       "Mobile",
+      "AI",
+      "APIs",
+      "Databases",
+      "Cloud"
+    ],
+    deliverables: [
+      "Production Code",
       "APIs",
       "Database",
-      "AI Integration",
-      "Cloud Infrastructure"
-    ]
+      "Integrations",
+      "Working Product"
+    ],
+    visualState: "system",
+    visualLabel: "TECHNOLOGY SYSTEM",
+    tangibleOutput: "Working Product",
+    shortAction: "Engineer the product"
   },
   {
     number: "05",
     slug: "test",
-    phaseLabel: "05 / TEST",
+    label: "05 / TEST",
     heading: "MAKE IT\nREADY FOR REAL USERS.",
-    description: "We test the product across functionality, usability, performance and reliability before launch.",
-    shortAction: "Validate and harden systems",
-    tangibleOutput: "Validated Experience",
-    deliverables: [
+    description: "We validate functionality, usability, performance and reliability before launch.",
+    focus: [
       "Functional Testing",
       "UI Testing",
-      "API Testing",
-      "Performance Testing",
-      "Bug Fixing",
-      "User Validation"
-    ]
+      "Performance",
+      "Security",
+      "Cross-device Testing",
+      "Bug Fixing"
+    ],
+    deliverables: [
+      "QA Reports",
+      "Bug Fixes",
+      "Performance Checks",
+      "Release Candidate"
+    ],
+    visualState: "scanner",
+    visualLabel: "DIAGNOSTIC SCANNER",
+    tangibleOutput: "Validated Experience",
+    shortAction: "Validate for real users"
   },
   {
     number: "06",
     slug: "launch",
-    phaseLabel: "06 / LAUNCH",
-    heading: "MOVE FROM\nBUILD TO REALITY.",
-    description: "We prepare the product for deployment and real-world usage.",
-    shortAction: "Deploy to production",
-    tangibleOutput: "Production System",
-    deliverables: [
+    label: "06 / LAUNCH",
+    heading: "TAKE IT\nINTO THE REAL WORLD.",
+    description: "We prepare the product for production and help move from development into real-world usage.",
+    focus: [
       "Deployment",
-      "Production Configuration",
-      "Analytics",
+      "Cloud",
+      "Domain",
       "Monitoring",
-      "Documentation",
-      "Launch Support"
-    ]
+      "Analytics",
+      "Release"
+    ],
+    deliverables: [
+      "Production Deployment",
+      "Monitoring",
+      "Analytics",
+      "Release"
+    ],
+    visualState: "launch",
+    visualLabel: "LAUNCH TRAJECTORY",
+    tangibleOutput: "Production System",
+    shortAction: "Take it into the real world"
   },
   {
     number: "07",
     slug: "scale",
-    phaseLabel: "07 / SCALE",
-    heading: "KEEP\nMOVING FORWARD.",
-    description: "Launch is not the end. We help products evolve through new features, optimization, AI and infrastructure.",
-    shortAction: "Scale into an ecosystem",
-    meaning: "PRODUCT → PLATFORM → ECOSYSTEM",
-    tangibleOutput: "Growing Platform",
-    deliverables: [
-      "Feature Development",
-      "Performance Optimization",
-      "AI Enhancement",
+    label: "07 / SCALE",
+    heading: "BUILD WHAT\nCOMES NEXT.",
+    description: "Launch is not the end. We continue improving products through new features, AI capabilities, performance optimization and continuous engineering.",
+    focus: [
+      "Product Analytics",
+      "Optimization",
+      "New Features",
+      "AI Integration",
       "Cloud Scaling",
-      "Maintenance",
-      "Product Evolution"
-    ]
+      "Maintenance"
+    ],
+    deliverables: [
+      "Growth Roadmap",
+      "New Releases",
+      "Optimization",
+      "Long-term Engineering"
+    ],
+    visualState: "constellation",
+    visualLabel: "FULL CONSTELLATION",
+    tangibleOutput: "Growing Platform",
+    shortAction: "Build what comes next"
   }
 ];
+
+export const PROCESS_STEPS = PROCESS_STAGES;
 
 export const PROCESS_PRINCIPLES: ProcessPrinciple[] = [
   {
@@ -171,4 +230,13 @@ export const PROCESS_PRINCIPLES: ProcessPrinciple[] = [
     title: "LONG-TERM THINKING",
     description: "Build for today while preparing for tomorrow."
   }
+];
+
+export const HOME_PROCESS_PREVIEW = [
+  "DISCOVER",
+  "DEFINE",
+  "DESIGN",
+  "BUILD",
+  "LAUNCH",
+  "SCALE"
 ];

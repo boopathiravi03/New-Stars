@@ -4,14 +4,20 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Navbar from "../components/layout/Navbar";
 import ProcessHero from "../components/process/ProcessHero";
 import ProcessScroller from "../components/process/ProcessScroller";
-import ProcessPrinciples from "../components/process/ProcessPrinciples";
-import ProcessDeliverables from "../components/process/ProcessDeliverables";
 import ProcessCTA from "../components/process/ProcessCTA";
 
 gsap.registerPlugin(ScrollTrigger);
 
 export default function Process() {
   useEffect(() => {
+    document.title = "New Stars | Our Process";
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute(
+        "content",
+        "Discover how New Stars turns ideas into scalable digital products through strategy, design, engineering, testing and continuous improvement."
+      );
+    }
     window.scrollTo(0, 0);
     const timer = setTimeout(() => {
       ScrollTrigger.refresh();
@@ -23,21 +29,15 @@ export default function Process() {
     <>
       <Navbar />
       <main style={{ background: "#FFFFFF", color: "#111216", minHeight: "100vh" }}>
-        {/* Hero */}
+        {/* Process Hero with Central 3D Star */}
         <ProcessHero />
 
-        {/* 7-Stage Main Scroll Experience */}
+        {/* 3-Column Desktop Sticky Process Journey / Mobile Flow */}
         <div id="process">
           <ProcessScroller />
         </div>
 
-        {/* Deliverables: Tangible outputs flow */}
-        <ProcessDeliverables />
-
-        {/* How We Work: 6 Core Principles */}
-        <ProcessPrinciples />
-
-        {/* Final Whitespace CTA */}
+        {/* Final Whitespace CTA with Background Constellation */}
         <ProcessCTA />
       </main>
     </>
