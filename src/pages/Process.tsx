@@ -1,7 +1,8 @@
-﻿import { useEffect } from "react";
+import { useEffect } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Navbar from "../components/layout/Navbar";
+import Footer from "../components/layout/Footer";
 import ProcessHero from "../components/process/ProcessHero";
 import ProcessScroller from "../components/process/ProcessScroller";
 import ProcessCTA from "../components/process/ProcessCTA";
@@ -28,7 +29,7 @@ export default function Process() {
   return (
     <>
       <Navbar />
-      <main style={{ background: "#FFFFFF", color: "#111216", minHeight: "100vh" }}>
+      <main style={{ background: "#FBF7EF", color: "#1F3123", minHeight: "100vh" }}>
         {/* Process Hero with Central 3D Star */}
         <ProcessHero />
 
@@ -40,6 +41,7 @@ export default function Process() {
         {/* Final Whitespace CTA with Background Constellation */}
         <ProcessCTA />
       </main>
+      <Footer />
     </>
   );
 }

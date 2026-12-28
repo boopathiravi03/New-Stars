@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { ARCHITECTURE_LAYERS } from "../../data/technologies";
 
 export default function ArchitectureDiagram() {
@@ -23,19 +23,19 @@ export default function ArchitectureDiagram() {
               fontSize: "0.62rem",
               fontWeight: 800,
               letterSpacing: "0.22em",
-              color: "#3B66FF",
+              color: "#BE6C11",
               textTransform: "uppercase",
             }}
           >
             INTERCONNECTED TOPOLOGY
           </span>
-          <span style={{ height: "1px", width: "40px", background: "#3B66FF", opacity: 0.4 }} />
+          <span style={{ height: "1px", width: "40px", background: "#BE6C11", opacity: 0.4 }} />
           <span
             style={{
               fontSize: "0.58rem",
               fontWeight: 600,
               letterSpacing: "0.14em",
-              color: "#626875",
+              color: "#4A5B4D",
               textTransform: "uppercase",
             }}
           >
@@ -49,7 +49,7 @@ export default function ArchitectureDiagram() {
             fontWeight: 900,
             lineHeight: 1.02,
             letterSpacing: "-0.03em",
-            color: "#111216",
+            color: "#1F3123",
             textTransform: "uppercase",
             margin: "0 0 1.25rem 0",
           }}
@@ -62,7 +62,7 @@ export default function ArchitectureDiagram() {
           style={{
             fontSize: "0.95rem",
             lineHeight: 1.6,
-            color: "#5F6470",
+            color: "#445648",
             maxWidth: "600px",
             margin: 0,
           }}
@@ -92,15 +92,15 @@ export default function ArchitectureDiagram() {
                 onClick={() => setHoveredIdx(idx)}
                 style={{
                   position: "relative",
-                  background: isHovered ? "#FFFFFF" : "#F7F8FA",
-                  border: `1px solid ${isHovered ? "#3B66FF" : "#E2E5EA"}`,
+                  background: isHovered ? "#FBF7EF" : "#F6EFE2",
+                  border: `1px solid ${isHovered ? "#BE6C11" : "#E2E5EA"}`,
                   borderRadius: "3px",
                   padding: "1.1rem 1.4rem",
                   cursor: "pointer",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  boxShadow: isHovered ? "0 4px 20px rgba(59, 102, 255, 0.08)" : "none",
+                  boxShadow: isHovered ? "0 4px 20px rgba(190, 108, 17, 0.08)" : "none",
                   transition: "all 0.25s ease",
                   transform: isHovered ? "translateX(4px)" : "none",
                 }}
@@ -110,7 +110,7 @@ export default function ArchitectureDiagram() {
                     style={{
                       fontSize: "0.6rem",
                       fontWeight: 800,
-                      color: isHovered ? "#3B66FF" : "#626875",
+                      color: isHovered ? "#BE6C11" : "#4A5B4D",
                       letterSpacing: "0.14em",
                     }}
                   >
@@ -123,14 +123,14 @@ export default function ArchitectureDiagram() {
                         fontSize: "0.95rem",
                         fontWeight: 800,
                         letterSpacing: "0.06em",
-                        color: isHovered ? "#111216" : "#4A4F5B",
+                        color: isHovered ? "#1F3123" : "#4A4F5B",
                         textTransform: "uppercase",
                         margin: 0,
                       }}
                     >
                       {layer.name}
                     </h3>
-                    <div style={{ fontSize: "0.68rem", color: "#626875", marginTop: "0.2rem" }}>
+                    <div style={{ fontSize: "0.68rem", color: "#4A5B4D", marginTop: "0.2rem" }}>
                       {layer.subTitle}
                     </div>
                   </div>
@@ -142,13 +142,13 @@ export default function ArchitectureDiagram() {
                       fontSize: "0.54rem",
                       fontWeight: 700,
                       letterSpacing: "0.1em",
-                      color: isHovered ? "#3B66FF" : "transparent",
+                      color: isHovered ? "#BE6C11" : "transparent",
                       textTransform: "uppercase",
                     }}
                   >
                     INSPECT
                   </span>
-                  <span style={{ color: isHovered ? "#3B66FF" : "#626875", fontSize: "0.9rem" }}>
+                  <span style={{ color: isHovered ? "#BE6C11" : "#4A5B4D", fontSize: "0.9rem" }}>
                     →
                   </span>
                 </div>
@@ -162,22 +162,22 @@ export default function ArchitectureDiagram() {
           style={{
             position: "sticky",
             top: "120px",
-            background: "#FFFFFF",
+            background: "#FBF7EF",
             border: "1px solid #E2E5EA",
             borderRadius: "4px",
             padding: "clamp(2rem, 3.5vw, 2.75rem)",
-            boxShadow: "0 4px 24px rgba(17, 18, 22, 0.03)",
+            boxShadow: "0 4px 24px rgba(31, 49, 35, 0.03)",
           }}
         >
           {/* Header */}
           <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "1rem" }}>
-            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#3B66FF" }} />
+            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#BE6C11" }} />
             <span
               style={{
                 fontSize: "0.58rem",
                 fontWeight: 800,
                 letterSpacing: "0.2em",
-                color: "#3B66FF",
+                color: "#BE6C11",
                 textTransform: "uppercase",
               }}
             >
@@ -190,7 +190,7 @@ export default function ArchitectureDiagram() {
               fontSize: "1.75rem",
               fontWeight: 900,
               letterSpacing: "-0.02em",
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 0.5rem 0",
             }}
@@ -202,7 +202,7 @@ export default function ArchitectureDiagram() {
             style={{
               fontSize: "0.75rem",
               fontWeight: 600,
-              color: "#626875",
+              color: "#4A5B4D",
               marginBottom: "1.5rem",
               borderBottom: "1px solid #E2E5EA",
               paddingBottom: "1rem",
@@ -215,7 +215,7 @@ export default function ArchitectureDiagram() {
             style={{
               fontSize: "0.92rem",
               lineHeight: 1.6,
-              color: "#5F6470",
+              color: "#445648",
               margin: "0 0 2rem 0",
             }}
           >
@@ -223,7 +223,7 @@ export default function ArchitectureDiagram() {
           </p>
 
           <div>
-            <div style={{ fontSize: "0.55rem", fontWeight: 800, letterSpacing: "0.18em", color: "#111216", textTransform: "uppercase", marginBottom: "0.6rem" }}>
+            <div style={{ fontSize: "0.55rem", fontWeight: 800, letterSpacing: "0.18em", color: "#1F3123", textTransform: "uppercase", marginBottom: "0.6rem" }}>
               ACTIVE RUNTIMES & SPECIFICATIONS:
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
@@ -234,8 +234,8 @@ export default function ArchitectureDiagram() {
                     fontSize: "0.62rem",
                     fontWeight: 700,
                     letterSpacing: "0.08em",
-                    color: "#111216",
-                    background: "#F7F8FA",
+                    color: "#1F3123",
+                    background: "#F6EFE2",
                     border: "1px solid #E2E5EA",
                     padding: "0.35rem 0.75rem",
                     borderRadius: "2px",

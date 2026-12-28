@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Link } from "../../router";
 import { INDUSTRIES_LIST } from "../../data/industriesData";
@@ -11,10 +11,10 @@ export default function IndustriesSection() {
     <section
       id="industries"
       style={{
-        background: "#FFFFFF",
+        background: "#FBF7EF",
         padding: "clamp(6rem, 12vh, 10rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
-        borderTop: "1px solid #E4E7EC",
+        borderTop: "1px solid #DECDB0",
       }}
       aria-label="Industries"
     >
@@ -27,7 +27,7 @@ export default function IndustriesSection() {
               fontWeight: 700,
               letterSpacing: "0.24em",
               textTransform: "uppercase",
-              color: "#3B66FF",
+              color: "#BE6C11",
               marginBottom: "1.2rem",
               display: "flex",
               alignItems: "center",
@@ -40,7 +40,7 @@ export default function IndustriesSection() {
                 display: "inline-block",
                 width: "20px",
                 height: "1px",
-                background: "#3B66FF",
+                background: "#BE6C11",
               }}
             />
             Industries
@@ -52,7 +52,7 @@ export default function IndustriesSection() {
               fontWeight: 900,
               letterSpacing: "-0.035em",
               lineHeight: 0.93,
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 clamp(1rem, 2.5vh, 1.5rem)",
             }}
@@ -66,7 +66,7 @@ export default function IndustriesSection() {
             style={{
               fontSize: "clamp(0.95rem, 1.35vw, 1.15rem)",
               lineHeight: 1.65,
-              color: "#5F6470",
+              color: "#445648",
               maxWidth: "520px",
               margin: 0,
             }}
@@ -92,7 +92,7 @@ export default function IndustriesSection() {
             style={{
               display: "flex",
               flexDirection: "column",
-              borderTop: "1px solid #E4E7EC",
+              borderTop: "1px solid #DECDB0",
             }}
           >
             {INDUSTRIES_LIST.map((ind, idx) => {
@@ -111,7 +111,7 @@ export default function IndustriesSection() {
                     alignItems: "center",
                     gap: "1rem",
                     padding: "clamp(1.1rem, 2.2vh, 1.45rem) 0",
-                    borderBottom: "1px solid #E4E7EC",
+                    borderBottom: "1px solid #DECDB0",
                     borderTop: "none",
                     borderLeft: "none",
                     borderRight: "none",
@@ -130,7 +130,7 @@ export default function IndustriesSection() {
                       top: 0,
                       bottom: 0,
                       width: "3px",
-                      background: isSelected ? "#3B66FF" : "transparent",
+                      background: isSelected ? "#BE6C11" : "transparent",
                       transition: "background 0.2s ease",
                     }}
                   />
@@ -141,7 +141,7 @@ export default function IndustriesSection() {
                       fontSize: "0.68rem",
                       fontWeight: 700,
                       letterSpacing: "0.12em",
-                      color: isSelected ? "#3B66FF" : "#8A909B",
+                      color: isSelected ? "#BE6C11" : "#6B7465",
                       fontVariantNumeric: "tabular-nums",
                       transition: "color 0.2s ease",
                     }}
@@ -156,7 +156,7 @@ export default function IndustriesSection() {
                         fontSize: "clamp(1.1rem, 2vw, 1.45rem)",
                         fontWeight: 900,
                         letterSpacing: "-0.015em",
-                        color: isSelected ? "#111216" : "#5F6470",
+                        color: isSelected ? "#1F3123" : "#445648",
                         textTransform: "uppercase",
                         display: "block",
                         transition: "color 0.2s ease",
@@ -167,7 +167,7 @@ export default function IndustriesSection() {
                     <span
                       style={{
                         fontSize: "0.65rem",
-                        color: isSelected ? "#3B66FF" : "#8A909B",
+                        color: isSelected ? "#BE6C11" : "#6B7465",
                         display: "block",
                         marginTop: "2px",
                       }}
@@ -179,7 +179,7 @@ export default function IndustriesSection() {
                   {/* Arrow indicator */}
                   <span
                     style={{
-                      color: isSelected ? "#3B66FF" : "transparent",
+                      color: isSelected ? "#BE6C11" : "transparent",
                       transform: isSelected ? "translateX(4px)" : "translateX(0)",
                       transition: "all 0.2s ease",
                     }}
@@ -194,20 +194,20 @@ export default function IndustriesSection() {
           {/* Right: Dynamic Industry Visual & Workflow Panel */}
           <div
             style={{
-              background: "#F7F8FA",
-              border: "1px solid #E4E7EC",
+              background: "#F6EFE2",
+              border: "1px solid #DECDB0",
               borderRadius: "6px",
               padding: "clamp(2rem, 4vw, 3rem)",
-              boxShadow: "0 6px 24px rgba(17, 18, 22, 0.03)",
+              boxShadow: "0 6px 24px rgba(31, 49, 35, 0.03)",
               position: "sticky",
               top: "120px",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "1rem" }}>
-              <span style={{ fontSize: "0.6rem", fontWeight: 800, letterSpacing: "0.18em", color: "#3B66FF", textTransform: "uppercase" }}>
+              <span style={{ fontSize: "0.6rem", fontWeight: 800, letterSpacing: "0.18em", color: "#BE6C11", textTransform: "uppercase" }}>
                 Sector {activeIndustry.number} · {activeIndustry.name}
               </span>
-              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.1em", color: "#8A909B", textTransform: "uppercase" }}>
+              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.1em", color: "#6B7465", textTransform: "uppercase" }}>
                 Domain Telemetry
               </span>
             </div>
@@ -217,7 +217,7 @@ export default function IndustriesSection() {
                 fontSize: "clamp(1.4rem, 2.5vw, 2.1rem)",
                 fontWeight: 900,
                 letterSpacing: "-0.025em",
-                color: "#111216",
+                color: "#1F3123",
                 textTransform: "uppercase",
                 margin: "0 0 0.75rem",
               }}
@@ -228,12 +228,12 @@ export default function IndustriesSection() {
             {/* Living System Procedural SVG Workflow Diagram */}
             <div
               style={{
-                background: "#FFFFFF",
-                border: "1px solid #E4E7EC",
+                background: "#FBF7EF",
+                border: "1px solid #DECDB0",
                 borderRadius: "4px",
                 padding: "1.5rem",
                 margin: "1.5rem 0",
-                boxShadow: "0 2px 10px rgba(17, 18, 22, 0.02)",
+                boxShadow: "0 2px 10px rgba(31, 49, 35, 0.02)",
               }}
             >
               <span
@@ -241,7 +241,7 @@ export default function IndustriesSection() {
                   fontSize: "0.58rem",
                   fontWeight: 700,
                   letterSpacing: "0.14em",
-                  color: "#8A909B",
+                  color: "#6B7465",
                   textTransform: "uppercase",
                   display: "block",
                   marginBottom: "1rem",
@@ -265,20 +265,20 @@ export default function IndustriesSection() {
                     <div
                       style={{
                         padding: "6px 10px",
-                        background: i === activeIndustry.flow.length - 1 ? "rgba(59, 102, 255, 0.08)" : "#F7F8FA",
-                        border: i === activeIndustry.flow.length - 1 ? "1px solid #3B66FF" : "1px solid #E4E7EC",
+                        background: i === activeIndustry.flow.length - 1 ? "rgba(190, 108, 17, 0.08)" : "#F6EFE2",
+                        border: i === activeIndustry.flow.length - 1 ? "1px solid #BE6C11" : "1px solid #DECDB0",
                         borderRadius: "3px",
                         fontSize: "0.65rem",
                         fontWeight: 800,
                         letterSpacing: "0.08em",
-                        color: i === activeIndustry.flow.length - 1 ? "#3B66FF" : "#111216",
+                        color: i === activeIndustry.flow.length - 1 ? "#BE6C11" : "#1F3123",
                         textTransform: "uppercase",
                       }}
                     >
                       {node}
                     </div>
                     {i < activeIndustry.flow.length - 1 && (
-                      <span style={{ color: "#3B66FF", fontSize: "0.85rem", fontWeight: 700 }}>
+                      <span style={{ color: "#BE6C11", fontSize: "0.85rem", fontWeight: 700 }}>
                         →
                       </span>
                     )}
@@ -289,13 +289,13 @@ export default function IndustriesSection() {
 
             {/* Opportunities */}
             <div style={{ marginBottom: "1.5rem" }}>
-              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", color: "#8A909B", textTransform: "uppercase", display: "block", marginBottom: "0.6rem" }}>
+              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", color: "#6B7465", textTransform: "uppercase", display: "block", marginBottom: "0.6rem" }}>
                 Target Digital Solutions
               </span>
               <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.45rem" }}>
                 {activeIndustry.solutions.map((sol) => (
-                  <li key={sol} style={{ fontSize: "0.82rem", color: "#5F6470", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                    <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#3B66FF" }} />
+                  <li key={sol} style={{ fontSize: "0.82rem", color: "#445648", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                    <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#BE6C11" }} />
                     <span>{sol}</span>
                   </li>
                 ))}
@@ -306,8 +306,8 @@ export default function IndustriesSection() {
             {activeIndustry.relatedProjectSlug && (
               <div
                 style={{
-                  background: "#FFFFFF",
-                  border: "1px solid #E4E7EC",
+                  background: "#FBF7EF",
+                  border: "1px solid #DECDB0",
                   borderRadius: "4px",
                   padding: "0.85rem 1.15rem",
                   display: "flex",
@@ -320,7 +320,7 @@ export default function IndustriesSection() {
                   <span style={{ fontSize: "0.55rem", fontWeight: 700, letterSpacing: "0.14em", color: "#059669", textTransform: "uppercase", display: "block" }}>
                     {activeIndustry.relatedLabel}
                   </span>
-                  <span style={{ fontSize: "0.78rem", fontWeight: 800, color: "#111216", textTransform: "uppercase" }}>
+                  <span style={{ fontSize: "0.78rem", fontWeight: 800, color: "#1F3123", textTransform: "uppercase" }}>
                     {activeIndustry.relatedProjectName}
                   </span>
                 </div>
@@ -329,7 +329,7 @@ export default function IndustriesSection() {
                   style={{
                     fontSize: "0.62rem",
                     fontWeight: 800,
-                    color: "#3B66FF",
+                    color: "#BE6C11",
                     textTransform: "uppercase",
                     display: "inline-flex",
                     alignItems: "center",
@@ -354,8 +354,8 @@ export default function IndustriesSection() {
                   fontWeight: 800,
                   letterSpacing: "0.16em",
                   textTransform: "uppercase",
-                  color: "#111216",
-                  borderBottom: "1.5px solid #111216",
+                  color: "#1F3123",
+                  borderBottom: "1.5px solid #1F3123",
                   paddingBottom: "3px",
                   textDecoration: "none",
                   transition: "color 0.2s ease, border-color 0.2s ease",
@@ -373,12 +373,12 @@ export default function IndustriesSection() {
       <style>{`
         @media (min-width: 960px) {
           .industries-grid {
-            grid-template-columns: 46% 54% !important;
+            grid-template-columns: minmax(0, 0.46fr) minmax(0, 0.54fr) !important;
           }
         }
         .ind-link:hover {
-          color: #3B66FF !important;
-          border-color: #3B66FF !important;
+          color: #BE6C11 !important;
+          border-color: #BE6C11 !important;
         }
       `}</style>
     </section>

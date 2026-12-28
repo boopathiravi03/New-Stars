@@ -1,10 +1,10 @@
-﻿import { TECH_PRINCIPLES } from "../../data/technologies";
+import { TECH_PRINCIPLES } from "../../data/technologies";
 
 export default function TechnologyPrinciples() {
   return (
     <section
       style={{
-        background: "#F7F8FA",
+        background: "#F6EFE2",
         borderTop: "1px solid #E2E5EA",
         borderBottom: "1px solid #E2E5EA",
         padding: "clamp(5rem, 10vh, 8.5rem) clamp(1.5rem, 5vw, 5.5rem)",
@@ -19,19 +19,19 @@ export default function TechnologyPrinciples() {
                 fontSize: "0.62rem",
                 fontWeight: 800,
                 letterSpacing: "0.22em",
-                color: "#3B66FF",
+                color: "#BE6C11",
                 textTransform: "uppercase",
               }}
             >
               ENGINEERING PHILOSOPHY
             </span>
-            <span style={{ height: "1px", width: "40px", background: "#3B66FF", opacity: 0.4 }} />
+            <span style={{ height: "1px", width: "40px", background: "#BE6C11", opacity: 0.4 }} />
             <span
               style={{
                 fontSize: "0.58rem",
                 fontWeight: 600,
                 letterSpacing: "0.14em",
-                color: "#626875",
+                color: "#4A5B4D",
                 textTransform: "uppercase",
               }}
             >
@@ -45,7 +45,7 @@ export default function TechnologyPrinciples() {
               fontWeight: 900,
               lineHeight: 1.02,
               letterSpacing: "-0.03em",
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: 0,
             }}
@@ -75,7 +75,7 @@ export default function TechnologyPrinciples() {
                   fontSize: "0.82rem",
                   fontWeight: 800,
                   letterSpacing: "0.16em",
-                  color: "#3B66FF",
+                  color: "#BE6C11",
                 }}
               >
                 {principle.number}
@@ -86,7 +86,7 @@ export default function TechnologyPrinciples() {
                   fontSize: "clamp(1.15rem, 1.8vw, 1.45rem)",
                   fontWeight: 800,
                   letterSpacing: "-0.01em",
-                  color: "#111216",
+                  color: "#1F3123",
                   textTransform: "uppercase",
                   margin: 0,
                 }}
@@ -98,7 +98,7 @@ export default function TechnologyPrinciples() {
                 style={{
                   fontSize: "clamp(0.92rem, 1.2vw, 1.02rem)",
                   lineHeight: 1.6,
-                  color: "#5F6470",
+                  color: "#445648",
                   margin: 0,
                   maxWidth: "600px",
                 }}

@@ -19,19 +19,19 @@ export default function ProjectTechnologyMap() {
               fontSize: "0.62rem",
               fontWeight: 800,
               letterSpacing: "0.22em",
-              color: "#3B66FF",
+              color: "#BE6C11",
               textTransform: "uppercase",
             }}
           >
             SYSTEMS IN ACTION
           </span>
-          <span style={{ height: "1px", width: "40px", background: "#3B66FF", opacity: 0.4 }} />
+          <span style={{ height: "1px", width: "40px", background: "#BE6C11", opacity: 0.4 }} />
           <span
             style={{
               fontSize: "0.58rem",
               fontWeight: 600,
               letterSpacing: "0.14em",
-              color: "#626875",
+              color: "#4A5B4D",
               textTransform: "uppercase",
             }}
           >
@@ -45,7 +45,7 @@ export default function ProjectTechnologyMap() {
             fontWeight: 900,
             lineHeight: 1.02,
             letterSpacing: "-0.03em",
-            color: "#111216",
+            color: "#1F3123",
             textTransform: "uppercase",
             margin: "0 0 1.25rem 0",
           }}
@@ -58,7 +58,7 @@ export default function ProjectTechnologyMap() {
           style={{
             fontSize: "0.95rem",
             lineHeight: 1.6,
-            color: "#5F6470",
+            color: "#445648",
             maxWidth: "600px",
             margin: 0,
           }}
@@ -79,14 +79,14 @@ export default function ProjectTechnologyMap() {
           <div
             key={proj.number}
             style={{
-              background: "#FFFFFF",
+              background: "#FBF7EF",
               border: "1px solid #E2E5EA",
               borderRadius: "4px",
               padding: "clamp(1.75rem, 3vw, 2.25rem)",
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
-              boxShadow: "0 2px 16px rgba(17, 18, 22, 0.02)",
+              boxShadow: "0 2px 16px rgba(31, 49, 35, 0.02)",
               transition: "border-color 0.25s ease, box-shadow 0.25s ease",
             }}
             className="project-tech-card"
@@ -99,7 +99,7 @@ export default function ProjectTechnologyMap() {
                     fontSize: "0.54rem",
                     fontWeight: 800,
                     letterSpacing: "0.18em",
-                    color: "#3B66FF",
+                    color: "#BE6C11",
                     textTransform: "uppercase",
                   }}
                 >
@@ -110,7 +110,7 @@ export default function ProjectTechnologyMap() {
                     fontSize: "0.58rem",
                     fontWeight: 700,
                     letterSpacing: "0.14em",
-                    color: "#626875",
+                    color: "#4A5B4D",
                   }}
                 >
                   {proj.number}
@@ -123,7 +123,7 @@ export default function ProjectTechnologyMap() {
                   fontSize: "1.55rem",
                   fontWeight: 900,
                   letterSpacing: "-0.02em",
-                  color: "#111216",
+                  color: "#1F3123",
                   textTransform: "uppercase",
                   margin: "0 0 0.35rem 0",
                 }}
@@ -136,7 +136,7 @@ export default function ProjectTechnologyMap() {
                   fontSize: "0.68rem",
                   fontWeight: 700,
                   letterSpacing: "0.12em",
-                  color: "#626875",
+                  color: "#4A5B4D",
                   textTransform: "uppercase",
                   marginBottom: "1.25rem",
                 }}
@@ -149,7 +149,7 @@ export default function ProjectTechnologyMap() {
                 style={{
                   fontSize: "0.85rem",
                   lineHeight: 1.6,
-                  color: "#5F6470",
+                  color: "#445648",
                   margin: "0 0 1.75rem 0",
                 }}
               >
@@ -160,7 +160,7 @@ export default function ProjectTechnologyMap() {
             <div>
               {/* Tech Tags */}
               <div style={{ marginBottom: "1.5rem" }}>
-                <div style={{ fontSize: "0.52rem", fontWeight: 800, letterSpacing: "0.16em", color: "#111216", textTransform: "uppercase", marginBottom: "0.5rem" }}>
+                <div style={{ fontSize: "0.52rem", fontWeight: 800, letterSpacing: "0.16em", color: "#1F3123", textTransform: "uppercase", marginBottom: "0.5rem" }}>
                   INTEGRATED STACK:
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
@@ -171,9 +171,9 @@ export default function ProjectTechnologyMap() {
                         fontSize: "0.58rem",
                         fontWeight: 700,
                         letterSpacing: "0.1em",
-                        color: "#3B66FF",
-                        background: "rgba(59, 102, 255, 0.08)",
-                        border: "1px solid rgba(59, 102, 255, 0.2)",
+                        color: "#BE6C11",
+                        background: "rgba(190, 108, 17, 0.08)",
+                        border: "1px solid rgba(190, 108, 17, 0.2)",
                         padding: "0.25rem 0.6rem",
                         borderRadius: "2px",
                       }}
@@ -194,20 +194,20 @@ export default function ProjectTechnologyMap() {
                   fontSize: "0.62rem",
                   fontWeight: 800,
                   letterSpacing: "0.16em",
-                  color: "#111216",
+                  color: "#1F3123",
                   textTransform: "uppercase",
                   textDecoration: "none",
-                  borderBottom: "1px solid #111216",
+                  borderBottom: "1px solid #1F3123",
                   paddingBottom: "2px",
                   transition: "color 0.2s ease, border-color 0.2s ease",
                 }}
                 onMouseEnter={(e: React.MouseEvent<HTMLAnchorElement>) => {
-                  e.currentTarget.style.color = "#3B66FF";
-                  e.currentTarget.style.borderColor = "#3B66FF";
+                  e.currentTarget.style.color = "#BE6C11";
+                  e.currentTarget.style.borderColor = "#BE6C11";
                 }}
                 onMouseLeave={(e: React.MouseEvent<HTMLAnchorElement>) => {
-                  e.currentTarget.style.color = "#111216";
-                  e.currentTarget.style.borderColor = "#111216";
+                  e.currentTarget.style.color = "#1F3123";
+                  e.currentTarget.style.borderColor = "#1F3123";
                 }}
               >
                 <span>EXPLORE ARCHITECTURE</span>

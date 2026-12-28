@@ -1,0 +1,84 @@
+from pathlib import Path
+import secrets
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(BASE_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    newstars_env: str = "development"
+    newstars_jwt_secret: str = ""
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 60 * 24 * 7
+
+    database_url: str = ""
+    redis_url: str = ""
+
+    gemini_api_key: str = ""
+    gemini_fast_model: str = "gemini-2.0-flash"
+    gemini_strong_model: str = "gemini-2.5-pro"
+    groq_api_key: str = ""
+    groq_fast_model: str = "openai/gpt-oss-20b"
+    groq_strong_model: str = "openai/gpt-oss-120b"
+    openai_api_key: str = ""
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_model: str = "gpt-4o-mini"
+    openai_strong_model: str = "gpt-4o"
+    ollama_base_url: str = ""
+    ollama_model: str = "llama3.2"
+
+    cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
+
+    workspaces_dir: Path = BASE_DIR / "workspaces"
+    uploads_dir: Path = BASE_DIR / "uploads"
+    artifacts_dir: Path = BASE_DIR / "artifacts"
+    sqlite_path: Path = BASE_DIR / "newstars.db"
+
+    @property
+    def resolved_database_url(self) -> str:
+        if self.database_url.strip():
+            return self.database_url.strip()
+        return f"sqlite:///{self.sqlite_path.as_posix()}"
+
+    @property
+    def resolved_jwt_secret(self) -> str:
+        if self.newstars_jwt_secret.strip():
+            return self.newstars_jwt_secret.strip()
+        secret_file = BASE_DIR / ".jwt_secret"
+        if secret_file.exists():
+            return secret_file.read_text(encoding="utf-8").strip()
+        generated = secrets.token_urlsafe(48)
+        secret_file.write_text(generated, encoding="utf-8")
+        return generated
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def active_llm_provider(self) -> str:
+        if self.gemini_api_key.strip():
+            return "gemini"
+        if self.groq_api_key.strip():
+            return "groq"
+        if self.openai_api_key.strip():
+            return "openai"
+        if self.ollama_base_url.strip():
+            return "ollama"
+        return "local-engine"
+
+    def ensure_dirs(self) -> None:
+        self.workspaces_dir.mkdir(parents=True, exist_ok=True)
+        self.uploads_dir.mkdir(parents=True, exist_ok=True)
+        self.artifacts_dir.mkdir(parents=True, exist_ok=True)
+
+
+settings = Settings()
+settings.ensure_dirs()

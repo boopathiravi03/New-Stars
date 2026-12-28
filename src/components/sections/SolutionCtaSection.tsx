@@ -1,14 +1,16 @@
-﻿import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import MagneticButton from "../ui/MagneticButton";
+import { useRouter } from "../../router";
 
 export default function SolutionCtaSection() {
+  const { navigate } = useRouter();
   return (
     <section
       style={{
-        background: "#FFFFFF",
+        background: "#FBF7EF",
         padding: "clamp(6rem, 12vh, 10rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
-        borderTop: "1px solid #E4E7EC",
+        borderTop: "1px solid #DECDB0",
         textAlign: "center",
       }}
       aria-label="Solution Consultation CTA"
@@ -20,16 +22,16 @@ export default function SolutionCtaSection() {
             fontWeight: 700,
             letterSpacing: "0.24em",
             textTransform: "uppercase",
-            color: "#3B66FF",
+            color: "#BE6C11",
             marginBottom: "1rem",
             display: "inline-flex",
             alignItems: "center",
             gap: "0.5rem",
           }}
         >
-          <span style={{ display: "inline-block", width: "18px", height: "1px", background: "#3B66FF" }} />
+          <span style={{ display: "inline-block", width: "18px", height: "1px", background: "#BE6C11" }} />
           Get In Touch
-          <span style={{ display: "inline-block", width: "18px", height: "1px", background: "#3B66FF" }} />
+          <span style={{ display: "inline-block", width: "18px", height: "1px", background: "#BE6C11" }} />
         </p>
 
         <h2
@@ -38,7 +40,7 @@ export default function SolutionCtaSection() {
             fontWeight: 900,
             letterSpacing: "-0.035em",
             lineHeight: 0.93,
-            color: "#111216",
+            color: "#1F3123",
             textTransform: "uppercase",
             margin: "0 0 1.5rem",
           }}
@@ -51,7 +53,7 @@ export default function SolutionCtaSection() {
           style={{
             fontSize: "clamp(0.95rem, 1.3vw, 1.15rem)",
             lineHeight: 1.65,
-            color: "#5F6470",
+            color: "#445648",
             maxWidth: "520px",
             margin: "0 auto clamp(2.5rem, 4vh, 3.5rem)",
           }}
@@ -72,19 +74,15 @@ export default function SolutionCtaSection() {
           <MagneticButton
             primary
             icon={<ArrowRight size={14} strokeWidth={2.4} />}
-            onClick={() => {
-              window.location.href = "mailto:hello@newstars.studio";
-            }}
+            onClick={() => navigate("/contact")}
           >
             START A PROJECT
           </MagneticButton>
 
           <MagneticButton
-            onClick={() => {
-              window.location.href = "mailto:hello@newstars.studio?subject=Consultation%20Inquiry";
-            }}
+            onClick={() => navigate("/work")}
           >
-            TALK TO NEW STARS →
+            EXPLORE OUR WORK →
           </MagneticButton>
         </div>
       </div>

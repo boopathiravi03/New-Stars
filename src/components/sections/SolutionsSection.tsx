@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Link } from "../../router";
 import { SOLUTIONS_LIST } from "../../data/solutionsData";
@@ -11,10 +11,10 @@ export default function SolutionsSection() {
     <section
       id="solutions"
       style={{
-        background: "#FFFFFF",
+        background: "#FBF7EF",
         padding: "clamp(6rem, 12vh, 10rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
-        borderTop: "1px solid #E4E7EC",
+        borderTop: "1px solid #DECDB0",
       }}
       aria-label="Who We Build For - Solutions"
     >
@@ -27,7 +27,7 @@ export default function SolutionsSection() {
               fontWeight: 700,
               letterSpacing: "0.24em",
               textTransform: "uppercase",
-              color: "#3B66FF",
+              color: "#BE6C11",
               marginBottom: "1.2rem",
               display: "flex",
               alignItems: "center",
@@ -40,7 +40,7 @@ export default function SolutionsSection() {
                 display: "inline-block",
                 width: "20px",
                 height: "1px",
-                background: "#3B66FF",
+                background: "#BE6C11",
               }}
             />
             Who We Build For
@@ -52,7 +52,7 @@ export default function SolutionsSection() {
               fontWeight: 900,
               letterSpacing: "-0.035em",
               lineHeight: 0.93,
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 clamp(1rem, 2.5vh, 1.5rem)",
             }}
@@ -66,7 +66,7 @@ export default function SolutionsSection() {
             style={{
               fontSize: "clamp(0.95rem, 1.35vw, 1.15rem)",
               lineHeight: 1.65,
-              color: "#5F6470",
+              color: "#445648",
               maxWidth: "520px",
               margin: 0,
             }}
@@ -92,7 +92,7 @@ export default function SolutionsSection() {
             style={{
               display: "flex",
               flexDirection: "column",
-              borderTop: "1px solid #E4E7EC",
+              borderTop: "1px solid #DECDB0",
             }}
           >
             {SOLUTIONS_LIST.map((sol, idx) => {
@@ -110,7 +110,7 @@ export default function SolutionsSection() {
                     alignItems: "center",
                     gap: "1.5rem",
                     padding: "clamp(1.75rem, 3.5vh, 2.25rem) 0",
-                    borderBottom: "1px solid #E4E7EC",
+                    borderBottom: "1px solid #DECDB0",
                     borderTop: "none",
                     borderLeft: "none",
                     borderRight: "none",
@@ -139,7 +139,7 @@ export default function SolutionsSection() {
                       top: 0,
                       bottom: 0,
                       width: "3px",
-                      background: isSelected ? "#3B66FF" : "transparent",
+                      background: isSelected ? "#BE6C11" : "transparent",
                       transition: "background 0.25s ease",
                     }}
                   />
@@ -150,7 +150,7 @@ export default function SolutionsSection() {
                       fontSize: "0.75rem",
                       fontWeight: 700,
                       letterSpacing: "0.14em",
-                      color: isSelected ? "#3B66FF" : "#8A909B",
+                      color: isSelected ? "#BE6C11" : "#6B7465",
                       fontVariantNumeric: "tabular-nums",
                       transition: "color 0.25s ease",
                     }}
@@ -165,7 +165,7 @@ export default function SolutionsSection() {
                         fontSize: "clamp(1.2rem, 2.2vw, 1.75rem)",
                         fontWeight: 900,
                         letterSpacing: "-0.02em",
-                        color: isSelected ? "#111216" : "#5F6470",
+                        color: isSelected ? "#1F3123" : "#445648",
                         textTransform: "uppercase",
                         display: "block",
                         transition: "color 0.25s ease",
@@ -177,7 +177,7 @@ export default function SolutionsSection() {
                       style={{
                         fontSize: "0.68rem",
                         fontWeight: 600,
-                        color: isSelected ? "#3B66FF" : "#8A909B",
+                        color: isSelected ? "#BE6C11" : "#6B7465",
                         letterSpacing: "0.06em",
                         marginTop: "2px",
                         display: "block",
@@ -196,9 +196,9 @@ export default function SolutionsSection() {
                       width: "32px",
                       height: "32px",
                       borderRadius: "50%",
-                      background: isSelected ? "#111216" : "transparent",
-                      color: isSelected ? "#FFFFFF" : "#8A909B",
-                      border: isSelected ? "1px solid #111216" : "1px solid #E4E7EC",
+                      background: isSelected ? "#1F3123" : "transparent",
+                      color: isSelected ? "#FBF7EF" : "#6B7465",
+                      border: isSelected ? "1px solid #1F3123" : "1px solid #DECDB0",
                       transition: "all 0.25s ease",
                     }}
                   >
@@ -212,11 +212,11 @@ export default function SolutionsSection() {
           {/* Right: Dynamic Interactive Content Panel */}
           <div
             style={{
-              background: "#F7F8FA",
-              border: "1px solid #E4E7EC",
+              background: "#F6EFE2",
+              border: "1px solid #DECDB0",
               borderRadius: "6px",
               padding: "clamp(2rem, 4vw, 3.25rem)",
-              boxShadow: "0 6px 24px rgba(17, 18, 22, 0.03)",
+              boxShadow: "0 6px 24px rgba(31, 49, 35, 0.03)",
               position: "relative",
               overflow: "hidden",
             }}
@@ -228,7 +228,7 @@ export default function SolutionsSection() {
                   fontSize: "0.6rem",
                   fontWeight: 800,
                   letterSpacing: "0.18em",
-                  color: "#3B66FF",
+                  color: "#BE6C11",
                   textTransform: "uppercase",
                 }}
               >
@@ -239,7 +239,7 @@ export default function SolutionsSection() {
                   fontSize: "0.58rem",
                   fontWeight: 700,
                   letterSpacing: "0.12em",
-                  color: "#8A909B",
+                  color: "#6B7465",
                   textTransform: "uppercase",
                 }}
               >
@@ -252,7 +252,7 @@ export default function SolutionsSection() {
                 fontSize: "clamp(1.6rem, 3vw, 2.4rem)",
                 fontWeight: 900,
                 letterSpacing: "-0.025em",
-                color: "#111216",
+                color: "#1F3123",
                 textTransform: "uppercase",
                 margin: "0 0 1rem",
               }}
@@ -264,7 +264,7 @@ export default function SolutionsSection() {
               style={{
                 fontSize: "clamp(0.95rem, 1.25vw, 1.08rem)",
                 lineHeight: 1.65,
-                color: "#5F6470",
+                color: "#445648",
                 margin: "0 0 2rem",
                 maxWidth: "600px",
               }}
@@ -275,8 +275,8 @@ export default function SolutionsSection() {
             {/* Visual Process Flow Diagram */}
             <div
               style={{
-                background: "#FFFFFF",
-                border: "1px solid #E4E7EC",
+                background: "#FBF7EF",
+                border: "1px solid #DECDB0",
                 borderRadius: "4px",
                 padding: "1.5rem",
                 marginBottom: "2rem",
@@ -287,7 +287,7 @@ export default function SolutionsSection() {
                   fontSize: "0.58rem",
                   fontWeight: 700,
                   letterSpacing: "0.14em",
-                  color: "#8A909B",
+                  color: "#6B7465",
                   textTransform: "uppercase",
                   display: "block",
                   marginBottom: "1rem",
@@ -310,20 +310,20 @@ export default function SolutionsSection() {
                     <div
                       style={{
                         padding: "6px 12px",
-                        background: i === activeSolution.visualFlow.length - 1 ? "rgba(59, 102, 255, 0.08)" : "#F7F8FA",
-                        border: i === activeSolution.visualFlow.length - 1 ? "1px solid #3B66FF" : "1px solid #E4E7EC",
+                        background: i === activeSolution.visualFlow.length - 1 ? "rgba(190, 108, 17, 0.08)" : "#F6EFE2",
+                        border: i === activeSolution.visualFlow.length - 1 ? "1px solid #BE6C11" : "1px solid #DECDB0",
                         borderRadius: "3px",
                         fontSize: "0.68rem",
                         fontWeight: 800,
                         letterSpacing: "0.08em",
-                        color: i === activeSolution.visualFlow.length - 1 ? "#3B66FF" : "#111216",
+                        color: i === activeSolution.visualFlow.length - 1 ? "#BE6C11" : "#1F3123",
                         textTransform: "uppercase",
                       }}
                     >
                       {node}
                     </div>
                     {i < activeSolution.visualFlow.length - 1 && (
-                      <span style={{ color: "#3B66FF", fontSize: "0.85rem", fontWeight: 700 }}>
+                      <span style={{ color: "#BE6C11", fontSize: "0.85rem", fontWeight: 700 }}>
                         →
                       </span>
                     )}
@@ -339,7 +339,7 @@ export default function SolutionsSection() {
                   fontSize: "0.58rem",
                   fontWeight: 700,
                   letterSpacing: "0.14em",
-                  color: "#8A909B",
+                  color: "#6B7465",
                   textTransform: "uppercase",
                   display: "block",
                   marginBottom: "0.85rem",
@@ -357,9 +357,9 @@ export default function SolutionsSection() {
                       letterSpacing: "0.08em",
                       textTransform: "uppercase",
                       padding: "4px 10px",
-                      background: "#FFFFFF",
-                      border: "1px solid #E4E7EC",
-                      color: "#111216",
+                      background: "#FBF7EF",
+                      border: "1px solid #DECDB0",
+                      color: "#1F3123",
                       borderRadius: "2px",
                     }}
                   >
@@ -381,8 +381,8 @@ export default function SolutionsSection() {
                   fontWeight: 800,
                   letterSpacing: "0.16em",
                   textTransform: "uppercase",
-                  color: "#111216",
-                  borderBottom: "1.5px solid #111216",
+                  color: "#1F3123",
+                  borderBottom: "1.5px solid #1F3123",
                   paddingBottom: "3px",
                   textDecoration: "none",
                   transition: "color 0.2s ease, border-color 0.2s ease",
@@ -400,12 +400,12 @@ export default function SolutionsSection() {
       <style>{`
         @media (min-width: 960px) {
           .solutions-grid {
-            grid-template-columns: 42% 58% !important;
+            grid-template-columns: minmax(0, 0.42fr) minmax(0, 0.58fr) !important;
           }
         }
         .sol-link:hover {
-          color: #3B66FF !important;
-          border-color: #3B66FF !important;
+          color: #BE6C11 !important;
+          border-color: #BE6C11 !important;
         }
       `}</style>
     </section>

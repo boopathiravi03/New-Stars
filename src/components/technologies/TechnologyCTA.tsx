@@ -1,4 +1,4 @@
-﻿import { useRouter } from "../../router";
+import { useRouter } from "../../router";
 import MagneticButton from "../ui/MagneticButton";
 
 export default function TechnologyCTA() {
@@ -23,13 +23,13 @@ export default function TechnologyCTA() {
           marginBottom: "1.75rem",
         }}
       >
-        <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#3B66FF" }} />
+        <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#BE6C11" }} />
         <span
           style={{
             fontSize: "0.62rem",
             fontWeight: 800,
             letterSpacing: "0.22em",
-            color: "#3B66FF",
+            color: "#BE6C11",
             textTransform: "uppercase",
           }}
         >
@@ -44,7 +44,7 @@ export default function TechnologyCTA() {
           fontWeight: 900,
           lineHeight: 0.98,
           letterSpacing: "-0.035em",
-          color: "#111216",
+          color: "#1F3123",
           textTransform: "uppercase",
           margin: "0 auto 2rem auto",
           maxWidth: "850px",
@@ -60,7 +60,7 @@ export default function TechnologyCTA() {
         style={{
           fontSize: "clamp(1rem, 1.6vw, 1.25rem)",
           lineHeight: 1.6,
-          color: "#5F6470",
+          color: "#445648",
           maxWidth: "560px",
           margin: "0 auto 3rem auto",
         }}
@@ -80,9 +80,7 @@ export default function TechnologyCTA() {
       >
         <MagneticButton
           primary
-          onClick={() => {
-            window.location.href = "mailto:hello@newstars.studio";
-          }}
+          onClick={() => navigate("/contact")}
           icon={<span>→</span>}
         >
           START A PROJECT

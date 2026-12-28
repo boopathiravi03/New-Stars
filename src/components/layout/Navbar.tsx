@@ -6,11 +6,9 @@ import { Link, useRouter } from "../../router";
 const NAV_LINKS = [
   { label: "WORK", href: "/work", isRoute: true },
   { label: "SERVICES", href: "/#services", isRoute: false },
-  { label: "SOLUTIONS", href: "/solutions", isRoute: true },
-  { label: "INDUSTRIES", href: "/industries", isRoute: true },
   { label: "PROCESS", href: "/process", isRoute: true },
-  { label: "TECHNOLOGIES", href: "/technologies", isRoute: true },
   { label: "ABOUT", href: "/#why-new-stars", isRoute: false },
+  { label: "ANIMATION GAME", href: "/game", isRoute: true },
 ];
 
 export default function Navbar() {
@@ -38,6 +36,12 @@ export default function Navbar() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  const isLinkActive = (href: string, isRoute: boolean) => {
+    if (!isRoute) return false;
+    if (href === "/") return path === "/";
+    return path === href || path.startsWith(`${href}/`);
+  };
 
   const handleNavClick = (href: string, isRoute: boolean) => {
     setMenuOpen(false);
@@ -68,13 +72,13 @@ export default function Navbar() {
           right: 0,
           zIndex: 100,
           transition: "background 0.3s ease, border-color 0.3s ease, backdrop-filter 0.3s ease, box-shadow 0.3s ease",
-          background: scrolled ? "rgba(255, 255, 255, 0.92)" : "transparent",
+          background: scrolled ? "rgba(251, 247, 239, 0.92)" : "transparent",
           backdropFilter: scrolled ? "blur(18px)" : "none",
           WebkitBackdropFilter: scrolled ? "blur(18px)" : "none",
           borderBottom: scrolled
-            ? "1px solid #E4E7EC"
+            ? "1px solid #DECDB0"
             : "1px solid transparent",
-          boxShadow: scrolled ? "0 2px 14px rgba(17, 18, 22, 0.03)" : "none",
+          boxShadow: scrolled ? "0 2px 14px rgba(31, 49, 35, 0.03)" : "none",
         }}
       >
         <div
@@ -100,7 +104,7 @@ export default function Navbar() {
               fontSize: "0.78rem",
               fontWeight: 800,
               letterSpacing: "0.2em",
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               textDecoration: "none",
             }}
@@ -109,7 +113,7 @@ export default function Navbar() {
             <span>NEW STARS</span>
             <span
               style={{
-                color: "#3B66FF",
+                color: "#BE6C11",
                 fontSize: "0.95rem",
                 lineHeight: 1,
               }}
@@ -130,7 +134,9 @@ export default function Navbar() {
                 padding: 0,
               }}
             >
-              {NAV_LINKS.map((link) => (
+              {NAV_LINKS.map((link) => {
+                const active = isLinkActive(link.href, link.isRoute);
+                return (
                 <li key={link.label}>
                   <a
                     href={link.href}
@@ -142,33 +148,34 @@ export default function Navbar() {
                       fontSize: "0.58rem",
                       fontWeight: 600,
                       letterSpacing: "0.2em",
-                      color: path === link.href ? "#111216" : "#5F6470",
+                      color: active ? "#1F3123" : "#445648",
                       textTransform: "uppercase",
                       textDecoration: "none",
                       transition: "color 0.2s ease",
-                      borderBottom: path === link.href ? "1px solid #111216" : "1px solid transparent",
+                      borderBottom: active ? "1px solid #BE6C11" : "1px solid transparent",
                       paddingBottom: "2px",
                     }}
                     onMouseEnter={(e) => {
-                      (e.target as HTMLElement).style.color = "#111216";
+                      (e.target as HTMLElement).style.color = "#1F3123";
                     }}
                     onMouseLeave={(e) => {
-                      if (path !== link.href) {
-                        (e.target as HTMLElement).style.color = "#5F6470";
+                      if (!active) {
+                        (e.target as HTMLElement).style.color = "#445648";
                       }
                     }}
                   >
                     {link.label}
                   </a>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </nav>
 
           {/* Desktop Right CTA + Mobile Toggle */}
           <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-            <a
-              href="mailto:hello@newstars.studio"
+            <Link
+              to="/contact"
               className="ns-desktop-cta"
               style={{
                 display: "inline-flex",
@@ -179,29 +186,30 @@ export default function Navbar() {
                 fontWeight: 700,
                 letterSpacing: "0.16em",
                 textTransform: "uppercase",
-                color: "#111216",
-                border: "1px solid #E4E7EC",
-                background: "#FFFFFF",
+                color: "#FBF7EF",
+                border: path === "/contact" ? "1px solid #BE6C11" : "1px solid #1F3123",
+                background: path === "/contact" ? "#BE6C11" : "#1F3123",
                 borderRadius: "2px",
                 textDecoration: "none",
                 transition: "border-color 0.25s ease, background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease",
               }}
-              onMouseEnter={(e) => {
+              onMouseEnter={(e: React.MouseEvent<HTMLAnchorElement>) => {
                 const el = e.currentTarget;
-                el.style.borderColor = "#111216";
-                el.style.background = "#111216";
-                el.style.color = "#FFFFFF";
+                el.style.borderColor = "#BE6C11";
+                el.style.background = "#BE6C11";
+                el.style.color = "#FBF7EF";
               }}
-              onMouseLeave={(e) => {
+              onMouseLeave={(e: React.MouseEvent<HTMLAnchorElement>) => {
+                if (path === "/contact") return;
                 const el = e.currentTarget;
-                el.style.borderColor = "#E4E7EC";
-                el.style.background = "#FFFFFF";
-                el.style.color = "#111216";
+                el.style.borderColor = "#1F3123";
+                el.style.background = "#1F3123";
+                el.style.color = "#FBF7EF";
               }}
             >
               <span>START A PROJECT</span>
               <span style={{ fontSize: "0.75rem", transform: "translateY(-0.5px)" }}>↗</span>
-            </a>
+            </Link>
 
             {/* Mobile hamburger button */}
             <button
@@ -215,7 +223,7 @@ export default function Navbar() {
                 justifyContent: "center",
                 width: "40px",
                 height: "40px",
-                color: "#111216",
+                color: "#1F3123",
                 background: "none",
                 border: "none",
                 cursor: "pointer",
@@ -243,7 +251,7 @@ export default function Navbar() {
               position: "fixed",
               inset: 0,
               zIndex: 99,
-              background: "rgba(255, 255, 255, 0.98)",
+              background: "rgba(251, 247, 239, 0.98)",
               backdropFilter: "blur(24px)",
               WebkitBackdropFilter: "blur(24px)",
               display: "flex",
@@ -264,7 +272,9 @@ export default function Navbar() {
                 gap: "0.3rem",
               }}
             >
-              {NAV_LINKS.map((link, i) => (
+              {NAV_LINKS.map((link, i) => {
+                const active = isLinkActive(link.href, link.isRoute);
+                return (
                 <motion.li
                   key={link.label}
                   initial={{ opacity: 0, x: -16 }}
@@ -281,7 +291,7 @@ export default function Navbar() {
                       fontSize: "clamp(2.2rem, 8vw, 3.5rem)",
                       fontWeight: 800,
                       letterSpacing: "-0.02em",
-                      color: path === link.href ? "#111216" : "rgba(17, 18, 22, 0.28)",
+                      color: active ? "#1F3123" : "rgba(31, 49, 35, 0.28)",
                       textTransform: "uppercase",
                       display: "block",
                       lineHeight: 1.15,
@@ -289,45 +299,49 @@ export default function Navbar() {
                       transition: "color 0.2s ease",
                     }}
                     onMouseEnter={(e) => {
-                      (e.target as HTMLElement).style.color = "#111216";
+                      (e.target as HTMLElement).style.color = "#1F3123";
                     }}
                     onMouseLeave={(e) => {
-                      if (path !== link.href) {
-                        (e.target as HTMLElement).style.color = "rgba(17, 18, 22, 0.28)";
+                      if (!active) {
+                        (e.target as HTMLElement).style.color = "rgba(31, 49, 35, 0.28)";
                       }
                     }}
                   >
                     {link.label}
                   </a>
                 </motion.li>
-              ))}
+                );
+              })}
             </ul>
 
-            <motion.a
-              href="mailto:hello@newstars.studio"
-              onClick={() => setMenuOpen(false)}
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.4 }}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.4rem",
-                marginTop: "2.5rem",
-                fontSize: "0.68rem",
-                fontWeight: 700,
-                letterSpacing: "0.18em",
-                color: "#FFFFFF",
-                background: "#111216",
-                textTransform: "uppercase",
-                padding: "0.85rem 1.85rem",
-                borderRadius: "2px",
-                textDecoration: "none",
-              }}
+              style={{ marginTop: "2.5rem" }}
             >
-              <span>START A PROJECT</span>
-              <span style={{ fontSize: "0.85rem" }}>↗</span>
-            </motion.a>
+              <Link
+                to="/contact"
+                onClick={() => setMenuOpen(false)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.4rem",
+                  fontSize: "0.68rem",
+                  fontWeight: 700,
+                  letterSpacing: "0.18em",
+                  color: "#FBF7EF",
+                  background: "#1F3123",
+                  textTransform: "uppercase",
+                  padding: "0.85rem 1.85rem",
+                  borderRadius: "2px",
+                  textDecoration: "none",
+                }}
+              >
+                <span>START A PROJECT</span>
+                <span style={{ fontSize: "0.85rem" }}>↗</span>
+              </Link>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

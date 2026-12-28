@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 
 const SATELLITES = [
   { id: "ai",         label: "AI & ML",      angle: 0,   desc: "Autonomous LLMs, Vector Databases & Predictive Analytics" },
@@ -17,10 +17,10 @@ export default function TechnologyEcosystemSection() {
     <section
       id="ecosystem"
       style={{
-        background: "#F7F8FA",
+        background: "#F6EFE2",
         padding: "clamp(6rem, 12vh, 10rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
-        borderTop: "1px solid #E4E7EC",
+        borderTop: "1px solid #DECDB0",
         overflow: "hidden",
       }}
       aria-label="Connected by Technology"
@@ -33,16 +33,16 @@ export default function TechnologyEcosystemSection() {
             fontWeight: 700,
             letterSpacing: "0.24em",
             textTransform: "uppercase",
-            color: "#3B66FF",
+            color: "#BE6C11",
             marginBottom: "1rem",
             display: "inline-flex",
             alignItems: "center",
             gap: "0.5rem",
           }}
         >
-          <span style={{ display: "inline-block", width: "18px", height: "1px", background: "#3B66FF" }} />
+          <span style={{ display: "inline-block", width: "18px", height: "1px", background: "#BE6C11" }} />
           Architectural Foundation
-          <span style={{ display: "inline-block", width: "18px", height: "1px", background: "#3B66FF" }} />
+          <span style={{ display: "inline-block", width: "18px", height: "1px", background: "#BE6C11" }} />
         </p>
 
         <h2
@@ -51,7 +51,7 @@ export default function TechnologyEcosystemSection() {
             fontWeight: 900,
             letterSpacing: "-0.035em",
             lineHeight: 0.93,
-            color: "#111216",
+            color: "#1F3123",
             textTransform: "uppercase",
             margin: "0 0 1.25rem",
           }}
@@ -64,7 +64,7 @@ export default function TechnologyEcosystemSection() {
           style={{
             fontSize: "clamp(0.95rem, 1.3vw, 1.12rem)",
             lineHeight: 1.65,
-            color: "#5F6470",
+            color: "#445648",
             maxWidth: "540px",
             margin: "0 auto clamp(3.5rem, 6vh, 5rem)",
           }}
@@ -97,8 +97,8 @@ export default function TechnologyEcosystemSection() {
             fill="none"
           >
             {/* Concentric rings */}
-            <circle cx="380" cy="220" r="170" stroke="#E4E7EC" strokeWidth="1" strokeDasharray="4 4" />
-            <circle cx="380" cy="220" r="100" stroke="#EEF0F4" strokeWidth="1" />
+            <circle cx="380" cy="220" r="170" stroke="#DECDB0" strokeWidth="1" strokeDasharray="4 4" />
+            <circle cx="380" cy="220" r="100" stroke="#E7DBC5" strokeWidth="1" />
 
             {/* Chords to each satellite */}
             {SATELLITES.map((sat) => {
@@ -114,7 +114,7 @@ export default function TechnologyEcosystemSection() {
                   y1="220"
                   x2={x}
                   y2={y}
-                  stroke={isActive ? "#3B66FF" : "#CBD5E1"}
+                  stroke={isActive ? "#BE6C11" : "#CBD5E1"}
                   strokeWidth={isActive ? "2" : "1.2"}
                   strokeDasharray={isActive ? "none" : "3 3"}
                   style={{ transition: "stroke 0.25s ease, stroke-width 0.25s ease" }}
@@ -131,19 +131,19 @@ export default function TechnologyEcosystemSection() {
               width: "110px",
               height: "110px",
               borderRadius: "50%",
-              background: "#FFFFFF",
-              border: "2px solid #111216",
+              background: "#FBF7EF",
+              border: "2px solid #1F3123",
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              boxShadow: "0 8px 30px rgba(17, 18, 22, 0.08)",
+              boxShadow: "0 8px 30px rgba(31, 49, 35, 0.08)",
             }}
           >
-            <span style={{ fontSize: "0.6rem", fontWeight: 800, letterSpacing: "0.14em", color: "#3B66FF", textTransform: "uppercase" }}>
+            <span style={{ fontSize: "0.6rem", fontWeight: 800, letterSpacing: "0.14em", color: "#BE6C11", textTransform: "uppercase" }}>
               NEW STARS
             </span>
-            <span style={{ fontSize: "0.85rem", fontWeight: 900, color: "#111216", letterSpacing: "0.06em", textTransform: "uppercase", marginTop: "2px" }}>
+            <span style={{ fontSize: "0.85rem", fontWeight: 900, color: "#1F3123", letterSpacing: "0.06em", textTransform: "uppercase", marginTop: "2px" }}>
               NUCLEUS
             </span>
           </div>
@@ -168,10 +168,10 @@ export default function TechnologyEcosystemSection() {
                   transform: "translate(-50%, -50%)",
                   zIndex: 12,
                   padding: "6px 12px",
-                  background: isActive ? "#111216" : "#FFFFFF",
-                  border: isActive ? "1px solid #111216" : "1px solid #E4E7EC",
+                  background: isActive ? "#1F3123" : "#FBF7EF",
+                  border: isActive ? "1px solid #1F3123" : "1px solid #DECDB0",
                   borderRadius: "3px",
-                  boxShadow: isActive ? "0 6px 20px rgba(17, 18, 22, 0.15)" : "0 2px 8px rgba(17, 18, 22, 0.03)",
+                  boxShadow: isActive ? "0 6px 20px rgba(31, 49, 35, 0.15)" : "0 2px 8px rgba(31, 49, 35, 0.03)",
                   cursor: "pointer",
                   transition: "all 0.25s cubic-bezier(0.16, 1, 0.3, 1)",
                   whiteSpace: "nowrap",
@@ -182,7 +182,7 @@ export default function TechnologyEcosystemSection() {
                     fontSize: "0.65rem",
                     fontWeight: 800,
                     letterSpacing: "0.12em",
-                    color: isActive ? "#FFFFFF" : "#111216",
+                    color: isActive ? "#FBF7EF" : "#1F3123",
                     textTransform: "uppercase",
                   }}
                 >
@@ -196,11 +196,11 @@ export default function TechnologyEcosystemSection() {
         {/* Selected Satellite Details Tooltip / Card */}
         <div style={{ height: "40px", marginTop: "1rem" }}>
           {activeSat ? (
-            <p style={{ fontSize: "0.85rem", color: "#3B66FF", fontWeight: 700, margin: 0, letterSpacing: "0.04em" }}>
+            <p style={{ fontSize: "0.85rem", color: "#BE6C11", fontWeight: 700, margin: 0, letterSpacing: "0.04em" }}>
               {SATELLITES.find((s) => s.id === activeSat)?.desc}
             </p>
           ) : (
-            <p style={{ fontSize: "0.78rem", color: "#8A909B", margin: 0 }}>
+            <p style={{ fontSize: "0.78rem", color: "#6B7465", margin: 0 }}>
               Hover over any node to inspect integrated technical capabilities
             </p>
           )}

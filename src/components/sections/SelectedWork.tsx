@@ -1,531 +1,534 @@
-﻿import { useEffect, useRef } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Link } from "../../router";
 import FarmTradingVisual from "../work/FarmTradingVisual";
 import VissionHealthVisual from "../work/VissionHealthVisual";
 import TribalLinguaVisual from "../work/TribalLinguaVisual";
+import RevealBlock from "../ui/RevealBlock";
 
-gsap.registerPlugin(ScrollTrigger);
+interface ProjectItem {
+  number: string;
+  id: string;
+  category: string;
+  categoryBg: string;
+  categoryColor: string;
+  kind: string;
+  title: string;
+  subtitle: string;
+  subtitleColor: string;
+  description: string;
+  tags: string[];
+  to: string;
+  renderVisual: () => ReactNode;
+}
+
+const PROJECTS: ProjectItem[] = [
+  {
+    number: "01",
+    id: "farm-trading",
+    category: "AGRITECH",
+    categoryBg: "rgba(16, 185, 129, 0.12)",
+    categoryColor: "#047857",
+    kind: "SELECTED PROJECT / PRODUCT CONCEPT",
+    title: "FARM TRADING",
+    subtitle: "AI-Powered Agricultural Supply Chain Platform",
+    subtitleColor: "#BE6C11",
+    description:
+      "An AI-powered transparent agricultural supply-chain platform connecting farmers, verified pickup and logistics partners, dealers and agricultural service providers.",
+    tags: ["AI", "WEB", "MOBILE", "CLOUD"],
+    to: "/work/farm-trading",
+    renderVisual: () => <FarmTradingVisual />,
+  },
+  {
+    number: "02",
+    id: "vission-health",
+    category: "HEALTHTECH",
+    categoryBg: "rgba(13, 148, 136, 0.12)",
+    categoryColor: "#0F766E",
+    kind: "SELECTED PROJECT / PRODUCT CONCEPT",
+    title: "VISSION HEALTH",
+    subtitle: "AI-Powered Rural Healthcare Platform",
+    subtitleColor: "#0F766E",
+    description:
+      "An AI-assisted healthcare platform concept designed to support frontline healthcare workflows, patient assessment and access to healthcare services.",
+    tags: ["FLUTTER", "AI", "FASTAPI", "CLOUD"],
+    to: "/work/vission-health",
+    renderVisual: () => <VissionHealthVisual />,
+  },
+  {
+    number: "03",
+    id: "tribal-lingua-ai",
+    category: "AI / LANGUAGE TECHNOLOGY",
+    categoryBg: "rgba(190, 108, 17, 0.12)",
+    categoryColor: "#BE6C11",
+    kind: "SELECTED PROJECT / PROTOTYPE",
+    title: "TRIBAL LINGUA AI",
+    subtitle: "Multilingual AI Language Platform",
+    subtitleColor: "#9E7B4F",
+    description:
+      "An AI language technology prototype exploring translation and learning support for underserved Indian languages.",
+    tags: ["PYTHON", "FASTAPI", "AI", "INDICTRANS2"],
+    to: "/work/tribal-lingua-ai",
+    renderVisual: () => <TribalLinguaVisual />,
+  },
+];
+
+const slideVariants = {
+  enter: (direction: number) => ({
+    x: direction > 0 ? 56 : -56,
+    opacity: 0,
+    scale: 0.985,
+  }),
+  center: {
+    x: 0,
+    opacity: 1,
+    scale: 1,
+  },
+  exit: (direction: number) => ({
+    x: direction > 0 ? -56 : 56,
+    opacity: 0,
+    scale: 0.985,
+  }),
+};
 
 export default function SelectedWork() {
-  const sectionRef = useRef<HTMLElement>(null);
-  const proj1Ref = useRef<HTMLDivElement>(null);
-  const proj2Ref = useRef<HTMLDivElement>(null);
-  const proj3Ref = useRef<HTMLDivElement>(null);
+  const [[activeIndex, direction], setSlide] = useState<[number, number]>([0, 1]);
+  const project = PROJECTS[activeIndex];
 
-  useEffect(() => {
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const goTo = (nextIdx: number) => {
+    const normalized = (nextIdx + PROJECTS.length) % PROJECTS.length;
+    if (normalized === activeIndex) return;
+    setSlide([normalized, nextIdx > activeIndex ? 1 : -1]);
+  };
 
-    if (prefersReducedMotion) return;
+  const handlePrev = () => {
+    const nextIdx = (activeIndex - 1 + PROJECTS.length) % PROJECTS.length;
+    setSlide([nextIdx, -1]);
+  };
 
-    const ctx = gsap.context(() => {
-      [proj1Ref, proj2Ref, proj3Ref].forEach((ref) => {
-        if (!ref.current) return;
+  const handleNext = () => {
+    const nextIdx = (activeIndex + 1) % PROJECTS.length;
+    setSlide([nextIdx, 1]);
+  };
 
-        gsap.fromTo(
-          ref.current,
-          { opacity: 0, y: 40 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.9,
-            ease: "power3.out",
-            scrollTrigger: {
-              trigger: ref.current,
-              start: "top 80%",
-              toggleActions: "play none none none",
-            },
-          }
-        );
-      });
-    }, sectionRef);
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.key === "ArrowRight") handleNext();
+    if (e.key === "ArrowLeft") handlePrev();
+  };
 
-    return () => ctx.revert();
-  }, []);
+  const progressPct = ((activeIndex + 1) / PROJECTS.length) * 100;
 
   return (
     <section
-      ref={sectionRef}
       id="work"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
       style={{
-        background: "#FFFFFF",
-        padding: "clamp(6rem, 12vh, 10rem) clamp(1.5rem, 5vw, 5.5rem)",
+        background: "#FBF7EF",
+        padding: "clamp(4rem, 8vh, 5.75rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
+        outline: "none",
       }}
       aria-label="Selected Work & Case Studies"
     >
       <div style={{ maxWidth: "1400px", margin: "0 auto" }}>
-        {/* Section Editorial Intro */}
-        <div style={{ marginBottom: "clamp(4rem, 8vh, 6.5rem)" }}>
-          <p
-            style={{
-              fontSize: "0.6rem",
-              fontWeight: 700,
-              letterSpacing: "0.24em",
-              textTransform: "uppercase",
-              color: "#3B66FF",
-              marginBottom: "1.2rem",
-              display: "flex",
-              alignItems: "center",
-              gap: "0.5rem",
-              margin: "0 0 1.2rem 0",
-            }}
-          >
+        {/* Header Row: Title + Carousel Controls */}
+        <div
+          className="sw-header-row"
+          style={{
+            display: "flex",
+            alignItems: "flex-end",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "1.75rem",
+            marginBottom: "clamp(2rem, 4vh, 2.75rem)",
+          }}
+        >
+          <RevealBlock>
+            <p
+              style={{
+                fontSize: "0.6rem",
+                fontWeight: 700,
+                letterSpacing: "0.24em",
+                textTransform: "uppercase",
+                color: "#BE6C11",
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                margin: "0 0 0.9rem 0",
+              }}
+            >
+              <span
+                style={{
+                  display: "inline-block",
+                  width: "20px",
+                  height: "1px",
+                  background: "#BE6C11",
+                }}
+              />
+              Selected Work
+            </p>
+
+            <h2
+              style={{
+                fontSize: "clamp(2.2rem, 5vw, 4rem)",
+                fontWeight: 900,
+                letterSpacing: "-0.035em",
+                lineHeight: 0.95,
+                color: "#1F3123",
+                textTransform: "uppercase",
+                margin: 0,
+              }}
+            >
+              IDEAS MADE REAL.
+            </h2>
+          </RevealBlock>
+
+          {/* Counter + Prev / Next Buttons */}
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
             <span
               style={{
-                display: "inline-block",
-                width: "20px",
-                height: "1px",
-                background: "#3B66FF",
-              }}
-            />
-            Selected Work
-          </p>
-
-          <h2
-            style={{
-              fontSize: "clamp(2.5rem, 6.5vw, 5.5rem)",
-              fontWeight: 900,
-              letterSpacing: "-0.035em",
-              lineHeight: 0.93,
-              color: "#111216",
-              textTransform: "uppercase",
-              margin: "0 0 clamp(1rem, 2.5vh, 1.5rem)",
-            }}
-          >
-            IDEAS<br />
-            MADE<br />
-            REAL.
-          </h2>
-
-          <p
-            style={{
-              fontSize: "clamp(0.95rem, 1.35vw, 1.15rem)",
-              lineHeight: 1.65,
-              color: "#5F6470",
-              maxWidth: "520px",
-              margin: 0,
-            }}
-          >
-            A selection of digital products, intelligent systems and technology concepts we&apos;ve explored and built.
-          </p>
-        </div>
-
-        {/* ── PROJECT 01: FARM TRADING (Large Horizontal Layout) ── */}
-        <div
-          ref={proj1Ref}
-          style={{
-            borderTop: "1px solid #E4E7EC",
-            paddingTop: "clamp(2.5rem, 5vh, 4rem)",
-            marginBottom: "clamp(5rem, 10vh, 8rem)",
-          }}
-        >
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr",
-              gap: "clamp(2rem, 4vw, 3.5rem)",
-              alignItems: "center",
-            }}
-            className="proj1-grid"
-          >
-            {/* Visual */}
-            <div
-              style={{
-                borderRadius: "6px",
-                overflow: "hidden",
-                transition: "transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)",
-              }}
-              className="proj-visual-wrap"
-            >
-              <FarmTradingVisual />
-            </div>
-
-            {/* Details */}
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.8rem", flexWrap: "wrap" }}>
-                <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", padding: "3px 8px", background: "rgba(16, 185, 129, 0.1)", color: "#059669", borderRadius: "2px" }}>
-                  AGRITECH
-                </span>
-                <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: "#8A909B" }}>
-                  SELECTED PROJECT / PRODUCT CONCEPT
-                </span>
-              </div>
-
-              <h3
-                style={{
-                  fontSize: "clamp(1.8rem, 3.5vw, 2.75rem)",
-                  fontWeight: 900,
-                  letterSpacing: "-0.025em",
-                  color: "#111216",
-                  textTransform: "uppercase",
-                  margin: "0 0 0.5rem",
-                  transition: "transform 0.3s ease",
-                }}
-                className="proj-title"
-              >
-                FARM TRADING
-              </h3>
-
-              <p
-                style={{
-                  fontSize: "0.78rem",
-                  fontWeight: 700,
-                  letterSpacing: "0.1em",
-                  color: "#3B66FF",
-                  textTransform: "uppercase",
-                  margin: "0 0 1rem",
-                }}
-              >
-                AI-Powered Agricultural Supply Chain Platform
-              </p>
-
-              <p
-                style={{
-                  fontSize: "clamp(0.88rem, 1.15vw, 1rem)",
-                  lineHeight: 1.65,
-                  color: "#5F6470",
-                  maxWidth: "540px",
-                  margin: "0 0 1.5rem",
-                }}
-              >
-                An AI-powered transparent agricultural supply-chain platform connecting farmers, verified pickup and logistics partners, dealers and agricultural service providers.
-              </p>
-
-              {/* Tags */}
-              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "2rem" }}>
-                {["AI", "WEB", "MOBILE", "CLOUD"].map((tag) => (
-                  <span
-                    key={tag}
-                    style={{
-                      fontSize: "0.58rem",
-                      fontWeight: 600,
-                      letterSpacing: "0.12em",
-                      textTransform: "uppercase",
-                      padding: "2px 8px",
-                      background: "#F7F8FA",
-                      border: "1px solid #E4E7EC",
-                      color: "#111216",
-                      borderRadius: "2px",
-                    }}
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-
-              {/* Action Link */}
-              <Link
-                to="/work/farm-trading"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.6rem",
-                  fontSize: "0.65rem",
-                  fontWeight: 800,
-                  letterSpacing: "0.16em",
-                  textTransform: "uppercase",
-                  color: "#111216",
-                  borderBottom: "1.5px solid #111216",
-                  paddingBottom: "4px",
-                  textDecoration: "none",
-                  transition: "color 0.25s ease, border-color 0.25s ease",
-                }}
-                className="proj-link"
-              >
-                <span>EXPLORE PROJECT</span>
-                <span className="proj-arrow" style={{ transition: "transform 0.25s ease" }}>
-                  <ArrowRight size={14} strokeWidth={2.2} />
-                </span>
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        {/* ── PROJECT 02: VISSION HEALTH (Reversed Layout) ── */}
-        <div
-          ref={proj2Ref}
-          style={{
-            borderTop: "1px solid #E4E7EC",
-            paddingTop: "clamp(2.5rem, 5vh, 4rem)",
-            marginBottom: "clamp(5rem, 10vh, 8rem)",
-          }}
-        >
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr",
-              gap: "clamp(2rem, 4vw, 3.5rem)",
-              alignItems: "center",
-            }}
-            className="proj2-grid"
-          >
-            {/* Details (Left on desktop) */}
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.8rem", flexWrap: "wrap" }}>
-                <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", padding: "3px 8px", background: "rgba(13, 148, 136, 0.1)", color: "#0D9488", borderRadius: "2px" }}>
-                  HEALTHTECH
-                </span>
-                <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: "#8A909B" }}>
-                  SELECTED PROJECT / PRODUCT CONCEPT
-                </span>
-              </div>
-
-              <h3
-                style={{
-                  fontSize: "clamp(1.8rem, 3.5vw, 2.75rem)",
-                  fontWeight: 900,
-                  letterSpacing: "-0.025em",
-                  color: "#111216",
-                  textTransform: "uppercase",
-                  margin: "0 0 0.5rem",
-                  transition: "transform 0.3s ease",
-                }}
-                className="proj-title"
-              >
-                VISSION HEALTH
-              </h3>
-
-              <p
-                style={{
-                  fontSize: "0.78rem",
-                  fontWeight: 700,
-                  letterSpacing: "0.1em",
-                  color: "#0D9488",
-                  textTransform: "uppercase",
-                  margin: "0 0 1rem",
-                }}
-              >
-                AI-Powered Rural Healthcare Platform
-              </p>
-
-              <p
-                style={{
-                  fontSize: "clamp(0.88rem, 1.15vw, 1rem)",
-                  lineHeight: 1.65,
-                  color: "#5F6470",
-                  maxWidth: "540px",
-                  margin: "0 0 1.5rem",
-                }}
-              >
-                An AI-assisted healthcare platform concept designed to support frontline healthcare workflows, patient assessment and access to healthcare services.
-              </p>
-
-              {/* Tags */}
-              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "2rem" }}>
-                {["FLUTTER", "AI", "FASTAPI", "CLOUD"].map((tag) => (
-                  <span
-                    key={tag}
-                    style={{
-                      fontSize: "0.58rem",
-                      fontWeight: 600,
-                      letterSpacing: "0.12em",
-                      textTransform: "uppercase",
-                      padding: "2px 8px",
-                      background: "#F7F8FA",
-                      border: "1px solid #E4E7EC",
-                      color: "#111216",
-                      borderRadius: "2px",
-                    }}
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-
-              {/* Action Link */}
-              <Link
-                to="/work/vission-health"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.6rem",
-                  fontSize: "0.65rem",
-                  fontWeight: 800,
-                  letterSpacing: "0.16em",
-                  textTransform: "uppercase",
-                  color: "#111216",
-                  borderBottom: "1.5px solid #111216",
-                  paddingBottom: "4px",
-                  textDecoration: "none",
-                  transition: "color 0.25s ease, border-color 0.25s ease",
-                }}
-                className="proj-link"
-              >
-                <span>EXPLORE PROJECT</span>
-                <span className="proj-arrow" style={{ transition: "transform 0.25s ease" }}>
-                  <ArrowRight size={14} strokeWidth={2.2} />
-                </span>
-              </Link>
-            </div>
-
-            {/* Visual (Right on desktop) */}
-            <div
-              style={{
-                borderRadius: "6px",
-                overflow: "hidden",
-                transition: "transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)",
-              }}
-              className="proj-visual-wrap"
-            >
-              <VissionHealthVisual />
-            </div>
-          </div>
-        </div>
-
-        {/* ── PROJECT 03: TRIBAL LINGUA AI (Centered / Immersive Layout) ── */}
-        <div
-          ref={proj3Ref}
-          style={{
-            borderTop: "1px solid #E4E7EC",
-            paddingTop: "clamp(2.5rem, 5vh, 4rem)",
-          }}
-        >
-          {/* Centered Visual Hero */}
-          <div
-            style={{
-              maxWidth: "1000px",
-              margin: "0 auto clamp(2rem, 4vh, 3rem)",
-              borderRadius: "6px",
-              overflow: "hidden",
-              transition: "transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)",
-            }}
-            className="proj-visual-wrap"
-          >
-            <TribalLinguaVisual />
-          </div>
-
-          {/* Details Centered Below */}
-          <div
-            style={{
-              maxWidth: "750px",
-              margin: "0 auto",
-              textAlign: "center",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.8rem", flexWrap: "wrap", justifyContent: "center" }}>
-              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", padding: "3px 8px", background: "rgba(139, 92, 246, 0.1)", color: "#7C3AED", borderRadius: "2px" }}>
-                AI / LANGUAGE TECHNOLOGY
-              </span>
-              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: "#8A909B" }}>
-                SELECTED PROJECT / PROTOTYPE
-              </span>
-            </div>
-
-            <h3
-              style={{
-                fontSize: "clamp(1.8rem, 3.5vw, 2.75rem)",
-                fontWeight: 900,
-                letterSpacing: "-0.025em",
-                color: "#111216",
-                textTransform: "uppercase",
-                margin: "0 0 0.5rem",
-              }}
-              className="proj-title"
-            >
-              TRIBAL LINGUA AI
-            </h3>
-
-            <p
-              style={{
-                fontSize: "0.78rem",
-                fontWeight: 700,
-                letterSpacing: "0.1em",
-                color: "#8B5CF6",
-                textTransform: "uppercase",
-                margin: "0 0 1rem",
+                fontSize: "0.75rem",
+                fontWeight: 800,
+                letterSpacing: "0.14em",
+                color: "#445648",
+                fontVariantNumeric: "tabular-nums",
+                marginRight: "0.35rem",
               }}
             >
-              Multilingual AI Language Platform
-            </p>
+              <span style={{ color: "#1F3123" }}>{project.number}</span>
+              <span style={{ color: "#6B7465" }}> / 0{PROJECTS.length}</span>
+            </span>
 
-            <p
+            <button
+              type="button"
+              onClick={handlePrev}
+              aria-label="Previous project"
+              className="sw-nav-btn"
               style={{
-                fontSize: "clamp(0.88rem, 1.15vw, 1rem)",
-                lineHeight: 1.65,
-                color: "#5F6470",
-                maxWidth: "600px",
-                margin: "0 0 1.5rem",
-              }}
-            >
-              An AI language technology prototype exploring translation and learning support for underserved Indian languages.
-            </p>
-
-            {/* Tags */}
-            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", justifyContent: "center", marginBottom: "2rem" }}>
-              {["PYTHON", "FASTAPI", "AI", "INDICTRANS2"].map((tag) => (
-                <span
-                  key={tag}
-                  style={{
-                    fontSize: "0.58rem",
-                    fontWeight: 600,
-                    letterSpacing: "0.12em",
-                    textTransform: "uppercase",
-                    padding: "2px 8px",
-                    background: "#F7F8FA",
-                    border: "1px solid #E4E7EC",
-                    color: "#111216",
-                    borderRadius: "2px",
-                  }}
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-
-            {/* Action Link */}
-            <Link
-              to="/work/tribal-lingua-ai"
-              style={{
+                width: "44px",
+                height: "44px",
+                borderRadius: "2px",
+                border: "1px solid #DECDB0",
+                background: "#F6EFE2",
+                color: "#1F3123",
                 display: "inline-flex",
                 alignItems: "center",
-                gap: "0.6rem",
-                fontSize: "0.65rem",
+                justifyContent: "center",
+                transition: "all 0.2s ease",
+              }}
+            >
+              <ArrowLeft size={16} strokeWidth={2.2} />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNext}
+              aria-label="Next project"
+              className="sw-next-btn"
+              style={{
+                height: "44px",
+                padding: "0 1.25rem",
+                borderRadius: "2px",
+                border: "1px solid #1F3123",
+                background: "#1F3123",
+                color: "#FBF7EF",
+                fontSize: "0.66rem",
                 fontWeight: 800,
                 letterSpacing: "0.16em",
                 textTransform: "uppercase",
-                color: "#111216",
-                borderBottom: "1.5px solid #111216",
-                paddingBottom: "4px",
-                textDecoration: "none",
-                transition: "color 0.25s ease, border-color 0.25s ease",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                transition: "all 0.2s ease",
               }}
-              className="proj-link"
             >
-              <span>EXPLORE PROJECT</span>
-              <span className="proj-arrow" style={{ transition: "transform 0.25s ease" }}>
-                <ArrowRight size={14} strokeWidth={2.2} />
-              </span>
-            </Link>
+              <span>Next Project</span>
+              <ArrowRight size={14} strokeWidth={2.4} />
+            </button>
+          </div>
+        </div>
+
+        {/* Project Selector Tabs */}
+        <div
+          role="tablist"
+          aria-label="Choose a project"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.5rem",
+            marginBottom: "1.25rem",
+          }}
+        >
+          {PROJECTS.map((item, idx) => {
+            const active = idx === activeIndex;
+            return (
+              <button
+                key={item.id}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => goTo(idx)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  padding: "0.55rem 1rem",
+                  borderRadius: "2px",
+                  border: active ? "1px solid #BE6C11" : "1px solid #DECDB0",
+                  background: active ? "rgba(190, 108, 17, 0.1)" : "#F6EFE2",
+                  color: active ? "#1F3123" : "#445648",
+                  fontSize: "0.66rem",
+                  fontWeight: active ? 800 : 600,
+                  letterSpacing: "0.14em",
+                  textTransform: "uppercase",
+                  transition: "all 0.2s ease",
+                }}
+              >
+                <span style={{ color: active ? "#BE6C11" : "#6B7465", fontVariantNumeric: "tabular-nums" }}>
+                  {item.number}
+                </span>
+                <span>{item.title}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Single Animated Showcase Stage */}
+        <div
+          style={{
+            position: "relative",
+            background: "#F6EFE2",
+            border: "1px solid #DECDB0",
+            borderRadius: "6px",
+            overflow: "hidden",
+          }}
+        >
+          {/* Animated Progress Bar */}
+          <div
+            aria-hidden="true"
+            style={{
+              height: "3px",
+              width: "100%",
+              background: "#E7DBC5",
+              position: "relative",
+            }}
+          >
+            <motion.div
+              animate={{ width: `${progressPct}%` }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              style={{
+                height: "100%",
+                background: "#BE6C11",
+              }}
+            />
+          </div>
+
+          {/* Animated Slide Content */}
+          <div
+            style={{
+              padding: "clamp(1.5rem, 3.5vw, 2.75rem)",
+              minHeight: "clamp(360px, 46vh, 460px)",
+              display: "flex",
+              alignItems: "center",
+            }}
+          >
+            <AnimatePresence mode="wait" custom={direction}>
+              <motion.div
+                key={project.id}
+                custom={direction}
+                variants={slideVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                className="sw-slide-grid"
+                style={{
+                  width: "100%",
+                  display: "grid",
+                  gridTemplateColumns: "1fr",
+                  gap: "clamp(1.75rem, 3.5vw, 3.25rem)",
+                  alignItems: "center",
+                }}
+              >
+                {/* Visual */}
+                <div
+                  style={{
+                    borderRadius: "6px",
+                    overflow: "hidden",
+                    background: "#FBF7EF",
+                    border: "1px solid #DECDB0",
+                  }}
+                >
+                  {project.renderVisual()}
+                </div>
+
+                {/* Details */}
+                <div>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.6rem",
+                      marginBottom: "0.9rem",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: "0.58rem",
+                        fontWeight: 700,
+                        letterSpacing: "0.14em",
+                        textTransform: "uppercase",
+                        padding: "3px 8px",
+                        background: project.categoryBg,
+                        color: project.categoryColor,
+                        borderRadius: "2px",
+                      }}
+                    >
+                      {project.category}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: "0.58rem",
+                        fontWeight: 700,
+                        letterSpacing: "0.14em",
+                        textTransform: "uppercase",
+                        color: "#6B7465",
+                      }}
+                    >
+                      {project.kind}
+                    </span>
+                  </div>
+
+                  <h3
+                    style={{
+                      fontSize: "clamp(1.85rem, 3.4vw, 2.75rem)",
+                      fontWeight: 900,
+                      letterSpacing: "-0.025em",
+                      color: "#1F3123",
+                      textTransform: "uppercase",
+                      margin: "0 0 0.5rem",
+                      lineHeight: 1.02,
+                    }}
+                  >
+                    {project.title}
+                  </h3>
+
+                  <p
+                    style={{
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      letterSpacing: "0.1em",
+                      color: project.subtitleColor,
+                      textTransform: "uppercase",
+                      margin: "0 0 1rem",
+                    }}
+                  >
+                    {project.subtitle}
+                  </p>
+
+                  <p
+                    style={{
+                      fontSize: "clamp(0.9rem, 1.15vw, 1rem)",
+                      lineHeight: 1.65,
+                      color: "#445648",
+                      maxWidth: "520px",
+                      margin: "0 0 1.5rem",
+                    }}
+                  >
+                    {project.description}
+                  </p>
+
+                  {/* Tags */}
+                  <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", marginBottom: "2rem" }}>
+                    {project.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        style={{
+                          fontSize: "0.58rem",
+                          fontWeight: 600,
+                          letterSpacing: "0.12em",
+                          textTransform: "uppercase",
+                          padding: "3px 8px",
+                          background: "#FBF7EF",
+                          border: "1px solid #DECDB0",
+                          color: "#1F3123",
+                          borderRadius: "2px",
+                        }}
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Actions */}
+                  <div style={{ display: "flex", alignItems: "center", gap: "1.5rem", flexWrap: "wrap" }}>
+                    <Link
+                      to={project.to}
+                      className="proj-link"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.55rem",
+                        fontSize: "0.66rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.16em",
+                        textTransform: "uppercase",
+                        color: "#1F3123",
+                        borderBottom: "1.5px solid #1F3123",
+                        paddingBottom: "4px",
+                        transition: "color 0.25s ease, border-color 0.25s ease",
+                      }}
+                    >
+                      <span>Explore Case Study</span>
+                      <span className="proj-arrow" style={{ transition: "transform 0.25s ease" }}>
+                        <ArrowRight size={14} strokeWidth={2.2} />
+                      </span>
+                    </Link>
+
+                    <button
+                      type="button"
+                      onClick={handleNext}
+                      style={{
+                        fontSize: "0.64rem",
+                        fontWeight: 700,
+                        letterSpacing: "0.14em",
+                        textTransform: "uppercase",
+                        color: "#BE6C11",
+                      }}
+                    >
+                      Skip to next →
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </div>
 
       <style>{`
         @media (min-width: 960px) {
-          .proj1-grid {
-            grid-template-columns: 55% 45% !important;
+          .sw-slide-grid {
+            grid-template-columns: minmax(0, 0.54fr) minmax(0, 0.46fr) !important;
           }
-          .proj2-grid {
-            grid-template-columns: 45% 55% !important;
-          }
+        }
+        .sw-nav-btn:hover {
+          border-color: #1F3123 !important;
+          background: #FBF7EF !important;
+        }
+        .sw-next-btn:hover {
+          background: #BE6C11 !important;
+          border-color: #BE6C11 !important;
         }
         .proj-link:hover .proj-arrow {
           transform: translateX(5px);
         }
         .proj-link:hover {
-          color: #3B66FF !important;
-          border-color: #3B66FF !important;
-        }
-        .proj-visual-wrap:hover {
-          transform: scale(1.015);
+          color: #BE6C11 !important;
+          border-color: #BE6C11 !important;
         }
       `}</style>
     </section>

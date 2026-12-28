@@ -1,8 +1,9 @@
-﻿import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { ArrowRight } from "lucide-react";
 import MagneticButton from "../ui/MagneticButton";
+import { useRouter } from "../../router";
 
 // ── 3D MINI CONSTELLATION FOR CTA ───────────────────────────────────────────
 function MiniConstellation() {
@@ -47,7 +48,7 @@ function MiniConstellation() {
         new THREE.Vector3(0, 0, 0),
       ]);
       const mat = new THREE.LineBasicMaterial({
-        color: "#6D87A8",
+        color: "#9C8159",
         transparent: true,
         opacity: 0.3,
       });
@@ -131,16 +132,16 @@ function MiniConstellation() {
   return (
     <group ref={groupRef}>
       <ambientLight intensity={0.9} />
-      <directionalLight position={[3, 4, 3]} intensity={0.8} color="#FFFFFF" />
-      <pointLight position={[0, 0, 1.5]} intensity={0.7} color="#3B66FF" distance={5} />
+      <directionalLight position={[3, 4, 3]} intensity={0.8} color="#FBF7EF" />
+      <pointLight position={[0, 0, 1.5]} intensity={0.7} color="#BE6C11" distance={5} />
 
       {/* Central Star */}
       <mesh ref={coreRef}>
         <icosahedronGeometry args={[0.13, 1]} />
         <meshStandardMaterial
           ref={coreMat}
-          color="#FFFFFF"
-          emissive="#3B66FF"
+          color="#FBF7EF"
+          emissive="#BE6C11"
           emissiveIntensity={0.35}
           roughness={0.15}
           metalness={0.8}
@@ -151,7 +152,7 @@ function MiniConstellation() {
       <mesh ref={shellRef}>
         <icosahedronGeometry args={[0.22, 2]} />
         <meshBasicMaterial
-          color="#3B66FF"
+          color="#BE6C11"
           transparent
           opacity={0.16}
           wireframe
@@ -161,11 +162,11 @@ function MiniConstellation() {
       {/* 2 Subtle Orbital Rings */}
       <mesh rotation={[Math.PI / 2.2, 0.2, 0.4]}>
         <torusGeometry args={[0.55, 0.002, 8, 80]} />
-        <meshBasicMaterial color="#7E96B0" transparent opacity={0.2} />
+        <meshBasicMaterial color="#B5986D" transparent opacity={0.2} />
       </mesh>
       <mesh rotation={[Math.PI / 3.4, -0.3, 0.8]}>
         <torusGeometry args={[0.85, 0.0016, 8, 80]} />
-        <meshBasicMaterial color="#7E96B0" transparent opacity={0.12} />
+        <meshBasicMaterial color="#B5986D" transparent opacity={0.12} />
       </mesh>
 
       {/* Orbiting Technology Nodes */}
@@ -178,8 +179,8 @@ function MiniConstellation() {
           >
             <sphereGeometry args={[0.028, 16, 16]} />
             <meshStandardMaterial
-              color="#FFFFFF"
-              emissive="#3B66FF"
+              color="#FBF7EF"
+              emissive="#BE6C11"
               emissiveIntensity={0.3}
               roughness={0.15}
               metalness={0.8}
@@ -198,7 +199,7 @@ function MiniConstellation() {
         <pointsMaterial
           size={0.012}
           sizeAttenuation={true}
-          color="#9CA7BA"
+          color="#B9A079"
           transparent
           opacity={0.25}
         />
@@ -209,15 +210,35 @@ function MiniConstellation() {
 
 // ── CTA SECTION COMPONENT ───────────────────────────────────────────────────
 export default function CtaSection() {
+  const { navigate } = useRouter();
+  const sectionRef = useRef<HTMLElement>(null);
+  const [canvasActive, setCanvasActive] = useState(false);
+
+  // Only render the 3D WebGL constellation while this section is in view
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setCanvasActive(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => setCanvasActive(entry.isIntersecting),
+      { rootMargin: "120px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <section
+      ref={sectionRef}
       id="contact"
       style={{
-        background: "#FFFFFF",
-        padding: "clamp(6rem, 14vh, 11rem) clamp(1.5rem, 5vw, 5.5rem)",
+        background: "#FBF7EF",
+        padding: "clamp(4.25rem, 9vh, 6.5rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
         overflow: "hidden",
-        borderTop: "1px solid #E4E7EC",
+        borderTop: "1px solid #DECDB0",
       }}
       aria-label="Start a project with New Stars"
     >
@@ -236,9 +257,10 @@ export default function CtaSection() {
         className="cta-canvas-wrap"
       >
         <Canvas
+          frameloop={canvasActive ? "always" : "never"}
           camera={{ position: [0, 0, 3.8], fov: 45 }}
           dpr={[1, 1.5]}
-          gl={{ alpha: true, antialias: true }}
+          gl={{ alpha: true, antialias: true, powerPreference: "high-performance" }}
           style={{ background: "transparent", width: "100%", height: "100%" }}
         >
           <MiniConstellation />
@@ -260,7 +282,7 @@ export default function CtaSection() {
             fontWeight: 700,
             letterSpacing: "0.24em",
             textTransform: "uppercase",
-            color: "#3B66FF",
+            color: "#BE6C11",
             marginBottom: "1.2rem",
             display: "flex",
             alignItems: "center",
@@ -273,7 +295,7 @@ export default function CtaSection() {
               display: "inline-block",
               width: "20px",
               height: "1px",
-              background: "#3B66FF",
+              background: "#BE6C11",
             }}
           />
           Start What&apos;s Next
@@ -285,7 +307,7 @@ export default function CtaSection() {
             fontWeight: 900,
             letterSpacing: "-0.035em",
             lineHeight: 0.93,
-            color: "#111216",
+            color: "#1F3123",
             textTransform: "uppercase",
             maxWidth: "750px",
             margin: "0 0 clamp(1.2rem, 2.5vh, 2rem)",
@@ -299,7 +321,7 @@ export default function CtaSection() {
           style={{
             fontSize: "clamp(0.95rem, 1.35vw, 1.18rem)",
             lineHeight: 1.65,
-            color: "#5F6470",
+            color: "#445648",
             maxWidth: "520px",
             margin: "0 0 clamp(2rem, 4vh, 3rem)",
           }}
@@ -320,18 +342,14 @@ export default function CtaSection() {
             primary
             aria-label="Start a project with New Stars"
             icon={<ArrowRight size={14} strokeWidth={2.4} />}
-            onClick={() => {
-              window.location.href = "mailto:hello@newstars.studio";
-            }}
+            onClick={() => navigate("/contact")}
           >
             START A PROJECT
           </MagneticButton>
 
           <MagneticButton
             aria-label="Explore our work"
-            onClick={() => {
-              document.getElementById("what-we-build")?.scrollIntoView({ behavior: "smooth" });
-            }}
+            onClick={() => navigate("/work")}
           >
             EXPLORE OUR WORK
           </MagneticButton>

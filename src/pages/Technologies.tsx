@@ -1,7 +1,8 @@
-﻿import { useEffect } from "react";
+import { useEffect } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Navbar from "../components/layout/Navbar";
+import Footer from "../components/layout/Footer";
 import TechnologyHero from "../components/technologies/TechnologyHero";
 import TechnologyCategorySelector from "../components/technologies/TechnologyCategorySelector";
 import TechnologyMatrix from "../components/technologies/TechnologyMatrix";
@@ -33,7 +34,7 @@ export default function Technologies() {
   return (
     <>
       <Navbar />
-      <main style={{ background: "#FFFFFF", color: "#111216", minHeight: "100vh" }}>
+      <main style={{ background: "#FBF7EF", color: "#1F3123", minHeight: "100vh" }}>
         {/* Section 1: Hero + 3D Technology Universe */}
         <TechnologyHero />
 
@@ -58,6 +59,7 @@ export default function Technologies() {
         {/* Section 8: Final Whitespace CTA */}
         <TechnologyCTA />
       </main>
+      <Footer />
     </>
   );
 }

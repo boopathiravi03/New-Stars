@@ -1,4 +1,4 @@
-﻿import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
@@ -78,9 +78,10 @@ export default function WhyNewStars() {
       ref={sectionRef}
       id="why-new-stars"
       style={{
-        background: "#F7F8FA",
-        padding: "clamp(6rem, 12vh, 10rem) clamp(1.5rem, 5vw, 5.5rem)",
+        background: "#F6EFE2",
+        padding: "clamp(4rem, 8vh, 6rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
+        overflowX: "clip",
       }}
       aria-label="Why New Stars"
     >
@@ -103,7 +104,7 @@ export default function WhyNewStars() {
                 fontWeight: 700,
                 letterSpacing: "0.24em",
                 textTransform: "uppercase",
-                color: "#3B66FF",
+                color: "#BE6C11",
                 marginBottom: "1.2rem",
                 display: "flex",
                 alignItems: "center",
@@ -116,7 +117,7 @@ export default function WhyNewStars() {
                   display: "inline-block",
                   width: "20px",
                   height: "1px",
-                  background: "#3B66FF",
+                  background: "#BE6C11",
                 }}
               />
               Principles
@@ -128,7 +129,7 @@ export default function WhyNewStars() {
                 fontWeight: 900,
                 letterSpacing: "-0.035em",
                 lineHeight: 0.93,
-                color: "#111216",
+                color: "#1F3123",
                 textTransform: "uppercase",
                 margin: "0 0 clamp(1.2rem, 2.5vh, 2rem)",
               }}
@@ -141,7 +142,7 @@ export default function WhyNewStars() {
               style={{
                 fontSize: "clamp(0.95rem, 1.25vw, 1.1rem)",
                 lineHeight: 1.65,
-                color: "#5F6470",
+                color: "#445648",
                 maxWidth: "420px",
                 margin: "0 0 2rem",
               }}
@@ -156,10 +157,10 @@ export default function WhyNewStars() {
                 alignItems: "center",
                 gap: "0.6rem",
                 padding: "6px 12px",
-                background: "#FFFFFF",
-                border: "1px solid #E4E7EC",
+                background: "#FBF7EF",
+                border: "1px solid #DECDB0",
                 borderRadius: "2px",
-                boxShadow: "0 2px 8px rgba(17, 18, 22, 0.04)",
+                boxShadow: "0 2px 8px rgba(31, 49, 35, 0.04)",
               }}
               className="why-progress-badge"
             >
@@ -168,7 +169,7 @@ export default function WhyNewStars() {
                   width: "6px",
                   height: "6px",
                   borderRadius: "50%",
-                  background: "#3B66FF",
+                  background: "#BE6C11",
                 }}
               />
               <span
@@ -176,7 +177,7 @@ export default function WhyNewStars() {
                   fontSize: "0.65rem",
                   fontWeight: 700,
                   letterSpacing: "0.14em",
-                  color: "#111216",
+                  color: "#1F3123",
                   textTransform: "uppercase",
                 }}
               >
@@ -198,16 +199,16 @@ export default function WhyNewStars() {
                   itemsRef.current[idx] = el;
                 }}
                 style={{
-                  background: "#FFFFFF",
-                  border: isActive ? "1px solid #111216" : "1px solid #E4E7EC",
-                  borderRadius: "4px",
-                  padding: "clamp(1.75rem, 3.5vw, 2.5rem)",
-                  boxShadow: isActive
-                    ? "0 8px 30px rgba(17, 18, 22, 0.08)"
-                    : "0 2px 10px rgba(17, 18, 22, 0.02)",
+                  background: isActive ? "#FBF7EF" : "transparent",
+                  border: "none",
+                  borderBottom: "1px solid #DECDB0",
+                  borderRadius: "2px",
+                  padding: "clamp(1.75rem, 3.2vw, 2.35rem)",
+                  boxShadow: "none",
                   transition: "all 0.35s cubic-bezier(0.16, 1, 0.3, 1)",
                   position: "relative",
                   overflow: "hidden",
+                  minWidth: 0,
                 }}
               >
                 {/* Active accent vertical line indicator on the left edge */}
@@ -218,7 +219,7 @@ export default function WhyNewStars() {
                     left: 0,
                     bottom: 0,
                     width: "3px",
-                    background: isActive ? "#3B66FF" : "transparent",
+                    background: isActive ? "#BE6C11" : "transparent",
                     transition: "background 0.3s ease",
                   }}
                 />
@@ -236,7 +237,7 @@ export default function WhyNewStars() {
                       fontSize: "clamp(1.5rem, 3vw, 2.2rem)",
                       fontWeight: 900,
                       letterSpacing: "-0.04em",
-                      color: isActive ? "#3B66FF" : "#8A909B",
+                      color: isActive ? "#BE6C11" : "#6B7465",
                       fontVariantNumeric: "tabular-nums",
                       transition: "color 0.3s ease",
                       lineHeight: 1,
@@ -253,9 +254,9 @@ export default function WhyNewStars() {
                       textTransform: "uppercase",
                       padding: "2px 8px",
                       borderRadius: "2px",
-                      background: isActive ? "rgba(59, 102, 255, 0.08)" : "#F7F8FA",
-                      border: isActive ? "1px solid rgba(59, 102, 255, 0.2)" : "1px solid #E4E7EC",
-                      color: isActive ? "#3B66FF" : "#8A909B",
+                      background: isActive ? "rgba(190, 108, 17, 0.08)" : "#F6EFE2",
+                      border: isActive ? "1px solid rgba(190, 108, 17, 0.2)" : "1px solid #DECDB0",
+                      color: isActive ? "#BE6C11" : "#6B7465",
                       transition: "all 0.3s ease",
                     }}
                   >
@@ -268,7 +269,7 @@ export default function WhyNewStars() {
                     fontSize: "clamp(1.3rem, 2.4vw, 1.85rem)",
                     fontWeight: 900,
                     letterSpacing: "-0.02em",
-                    color: isActive ? "#111216" : "#5F6470",
+                    color: isActive ? "#1F3123" : "#445648",
                     margin: "0 0 0.75rem",
                     textTransform: "uppercase",
                     transition: "color 0.3s ease",
@@ -281,7 +282,7 @@ export default function WhyNewStars() {
                   style={{
                     fontSize: "clamp(0.88rem, 1.15vw, 1rem)",
                     lineHeight: 1.65,
-                    color: isActive ? "#111216" : "#8A909B",
+                    color: isActive ? "#1F3123" : "#6B7465",
                     margin: 0,
                     maxWidth: "560px",
                     transition: "color 0.3s ease",
@@ -298,7 +299,7 @@ export default function WhyNewStars() {
       <style>{`
         @media (min-width: 960px) {
           .why-grid {
-            grid-template-columns: 42% 58% !important;
+            grid-template-columns: minmax(0, 0.42fr) minmax(0, 0.58fr) !important;
           }
         }
         @media (max-width: 959px) {

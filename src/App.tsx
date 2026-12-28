@@ -1,26 +1,59 @@
-﻿import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import { Router, useRouter } from "./router";
-import Home from "./pages/Home";
-import Work from "./pages/Work";
-import FarmTradingCaseStudy from "./pages/case-studies/FarmTradingCaseStudy";
-import VissionHealthCaseStudy from "./pages/case-studies/VissionHealthCaseStudy";
-import TribalLinguaCaseStudy from "./pages/case-studies/TribalLinguaCaseStudy";
-import Solutions from "./pages/Solutions";
-import SolutionDetail from "./pages/SolutionDetail";
-import Industries from "./pages/Industries";
-import IndustryDetail from "./pages/IndustryDetail";
-import Process from "./pages/Process";
-import Technologies from "./pages/Technologies";
+import StarLogoIntro from "./components/logo/StarLogoIntro";
+
+const Home = lazy(() => import("./pages/Home"));
+const Work = lazy(() => import("./pages/Work"));
+const FarmTradingCaseStudy = lazy(() => import("./pages/case-studies/FarmTradingCaseStudy"));
+const VissionHealthCaseStudy = lazy(() => import("./pages/case-studies/VissionHealthCaseStudy"));
+const TribalLinguaCaseStudy = lazy(() => import("./pages/case-studies/TribalLinguaCaseStudy"));
+const Solutions = lazy(() => import("./pages/Solutions"));
+const SolutionDetail = lazy(() => import("./pages/SolutionDetail"));
+const Industries = lazy(() => import("./pages/Industries"));
+const IndustryDetail = lazy(() => import("./pages/IndustryDetail"));
+const Process = lazy(() => import("./pages/Process"));
+const Technologies = lazy(() => import("./pages/Technologies"));
+const Contact = lazy(() => import("./pages/Contact"));
+const LogoShowcase = lazy(() => import("./pages/LogoShowcase"));
+const AnimationGame = lazy(() => import("./pages/AnimationGame"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 gsap.registerPlugin(ScrollTrigger);
+
+function PageLoader() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading page"
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "#FBF7EF",
+        color: "#6B7465",
+        fontSize: "0.65rem",
+        fontWeight: 700,
+        letterSpacing: "0.22em",
+        textTransform: "uppercase",
+      }}
+    >
+      <span>NEW STARS</span>
+      <span style={{ color: "#BE6C11", marginLeft: "0.4rem" }}>★</span>
+    </div>
+  );
+}
 
 function AppRoutes() {
   const { path } = useRouter();
 
   // Route matching
+  if (path === "/" || path === "") {
+    return <Home />;
+  }
   if (path === "/work") {
     return <Work />;
   }
@@ -53,8 +86,17 @@ function AppRoutes() {
   if (path === "/technologies") {
     return <Technologies />;
   }
+  if (path === "/contact") {
+    return <Contact />;
+  }
+  if (path === "/logo") {
+    return <LogoShowcase />;
+  }
+  if (path === "/game") {
+    return <AnimationGame />;
+  }
 
-  return <Home />;
+  return <NotFound />;
 }
 
 export default function App() {
@@ -71,7 +113,10 @@ export default function App() {
 
   return (
     <Router>
-      <AppRoutes />
+      <StarLogoIntro />
+      <Suspense fallback={<PageLoader />}>
+        <AppRoutes />
+      </Suspense>
     </Router>
   );
 }

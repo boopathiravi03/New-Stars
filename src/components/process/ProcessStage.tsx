@@ -1,4 +1,4 @@
-﻿import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 import { type ProcessStageItem } from "../../data/processData";
 
 interface ProcessStageProps {
@@ -23,19 +23,19 @@ export default function ProcessStage({ stage }: ProcessStageProps) {
                 fontSize: "0.62rem",
                 fontWeight: 800,
                 letterSpacing: "0.22em",
-                color: "#3B66FF",
+                color: "#BE6C11",
                 textTransform: "uppercase",
               }}
             >
               {stage.label}
             </span>
-            <span style={{ height: "1px", width: "32px", background: "#3B66FF", opacity: 0.4 }} />
+            <span style={{ height: "1px", width: "32px", background: "#BE6C11", opacity: 0.4 }} />
             <span
               style={{
                 fontSize: "0.55rem",
                 fontWeight: 700,
                 letterSpacing: "0.14em",
-                color: "#646A76",
+                color: "#4A5B4D",
                 textTransform: "uppercase",
               }}
             >
@@ -50,7 +50,7 @@ export default function ProcessStage({ stage }: ProcessStageProps) {
               fontWeight: 900,
               lineHeight: 1.05,
               letterSpacing: "-0.03em",
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 1.25rem 0",
               whiteSpace: "pre-line",
@@ -64,7 +64,7 @@ export default function ProcessStage({ stage }: ProcessStageProps) {
             style={{
               fontSize: "clamp(0.95rem, 1.3vw, 1.08rem)",
               lineHeight: 1.6,
-              color: "#646A76",
+              color: "#4A5B4D",
               maxWidth: "540px",
               margin: "0 0 1.75rem 0",
             }}
@@ -79,7 +79,7 @@ export default function ProcessStage({ stage }: ProcessStageProps) {
                 fontSize: "0.54rem",
                 fontWeight: 800,
                 letterSpacing: "0.18em",
-                color: "#111216",
+                color: "#1F3123",
                 textTransform: "uppercase",
                 marginBottom: "0.6rem",
               }}
@@ -94,9 +94,9 @@ export default function ProcessStage({ stage }: ProcessStageProps) {
                     fontSize: "0.62rem",
                     fontWeight: 700,
                     letterSpacing: "0.08em",
-                    color: "#111216",
-                    background: "#F8F9FB",
-                    border: "1px solid #E5E7EB",
+                    color: "#1F3123",
+                    background: "#F3EAD8",
+                    border: "1px solid #DECDB0",
                     padding: "0.35rem 0.75rem",
                     borderRadius: "2px",
                   }}
@@ -110,8 +110,8 @@ export default function ProcessStage({ stage }: ProcessStageProps) {
           {/* WHAT YOU GET: Deliverables Area */}
           <div
             style={{
-              background: "#F8F9FB",
-              border: "1px solid #E5E7EB",
+              background: "#F3EAD8",
+              border: "1px solid #DECDB0",
               borderRadius: "4px",
               padding: "1.25rem 1.5rem",
             }}
@@ -121,7 +121,7 @@ export default function ProcessStage({ stage }: ProcessStageProps) {
                 fontSize: "0.54rem",
                 fontWeight: 800,
                 letterSpacing: "0.18em",
-                color: "#3B66FF",
+                color: "#BE6C11",
                 textTransform: "uppercase",
                 marginBottom: "0.75rem",
               }}
@@ -144,7 +144,7 @@ export default function ProcessStage({ stage }: ProcessStageProps) {
                     gap: "0.5rem",
                     fontSize: "0.78rem",
                     fontWeight: 600,
-                    color: "#111216",
+                    color: "#1F3123",
                   }}
                 >
                   <motion.span
@@ -152,7 +152,7 @@ export default function ProcessStage({ stage }: ProcessStageProps) {
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ duration: 0.3 }}
                     style={{
-                      color: "#3B66FF",
+                      color: "#BE6C11",
                       fontWeight: 800,
                       fontSize: "0.85rem",
                       lineHeight: 1,

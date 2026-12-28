@@ -1,4 +1,4 @@
-﻿import { useRouter } from "../../router";
+import { useRouter } from "../../router";
 import MagneticButton from "../ui/MagneticButton";
 
 export default function ProcessCTA() {
@@ -30,13 +30,13 @@ export default function ProcessCTA() {
         }}
       >
         <svg width="600" height="300" viewBox="0 0 600 300" style={{ overflow: "visible" }}>
-          <line x1="80" y1="150" x2="200" y2="80" stroke="#3B66FF" strokeWidth="0.8" strokeDasharray="3 3" />
-          <line x1="200" y1="80" x2="350" y2="120" stroke="#8B5CF6" strokeWidth="0.8" strokeDasharray="3 3" />
-          <line x1="350" y1="120" x2="520" y2="170" stroke="#3B66FF" strokeWidth="0.8" strokeDasharray="3 3" />
-          <circle cx="80" cy="150" r="3" fill="#3B66FF" />
-          <circle cx="200" cy="80" r="3.5" fill="#8B5CF6" />
-          <circle cx="350" cy="120" r="4" fill="#3B66FF" />
-          <circle cx="520" cy="170" r="3" fill="#8B5CF6" />
+          <line x1="80" y1="150" x2="200" y2="80" stroke="#BE6C11" strokeWidth="0.8" strokeDasharray="3 3" />
+          <line x1="200" y1="80" x2="350" y2="120" stroke="#9E7B4F" strokeWidth="0.8" strokeDasharray="3 3" />
+          <line x1="350" y1="120" x2="520" y2="170" stroke="#BE6C11" strokeWidth="0.8" strokeDasharray="3 3" />
+          <circle cx="80" cy="150" r="3" fill="#BE6C11" />
+          <circle cx="200" cy="80" r="3.5" fill="#9E7B4F" />
+          <circle cx="350" cy="120" r="4" fill="#BE6C11" />
+          <circle cx="520" cy="170" r="3" fill="#9E7B4F" />
         </svg>
       </div>
 
@@ -50,13 +50,13 @@ export default function ProcessCTA() {
             marginBottom: "1.75rem",
           }}
         >
-          <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#3B66FF" }} />
+          <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#BE6C11" }} />
           <span
             style={{
               fontSize: "0.62rem",
               fontWeight: 800,
               letterSpacing: "0.22em",
-              color: "#3B66FF",
+              color: "#BE6C11",
               textTransform: "uppercase",
             }}
           >
@@ -71,7 +71,7 @@ export default function ProcessCTA() {
             fontWeight: 900,
             lineHeight: 0.98,
             letterSpacing: "-0.035em",
-            color: "#111216",
+            color: "#1F3123",
             textTransform: "uppercase",
             margin: "0 auto 2rem auto",
             maxWidth: "850px",
@@ -87,7 +87,7 @@ export default function ProcessCTA() {
           style={{
             fontSize: "clamp(1.05rem, 1.6vw, 1.25rem)",
             lineHeight: 1.6,
-            color: "#646A76",
+            color: "#4A5B4D",
             maxWidth: "520px",
             margin: "0 auto 3rem auto",
           }}
@@ -109,9 +109,7 @@ export default function ProcessCTA() {
         >
           <MagneticButton
             primary
-            onClick={() => {
-              window.location.href = "mailto:hello@newstars.studio";
-            }}
+            onClick={() => navigate("/contact")}
             icon={<span>→</span>}
           >
             START A PROJECT

@@ -1,4 +1,4 @@
-﻿import { PROCESS_STAGES } from "../../data/processData";
+import { PROCESS_STAGES } from "../../data/processData";
 
 interface ProcessNavigationProps {
   activeStageIndex: number;
@@ -23,7 +23,7 @@ export default function ProcessNavigation({ activeStageIndex, onSelectStage }: P
             fontSize: "0.55rem",
             fontWeight: 800,
             letterSpacing: "0.22em",
-            color: "#3B66FF",
+            color: "#BE6C11",
             textTransform: "uppercase",
             display: "block",
             marginBottom: "0.4rem",
@@ -36,7 +36,7 @@ export default function ProcessNavigation({ activeStageIndex, onSelectStage }: P
             fontSize: "1.05rem",
             fontWeight: 900,
             letterSpacing: "-0.01em",
-            color: "#111216",
+            color: "#1F3123",
             margin: 0,
             textTransform: "uppercase",
           }}
@@ -55,7 +55,7 @@ export default function ProcessNavigation({ activeStageIndex, onSelectStage }: P
             top: "8px",
             bottom: "10px",
             width: "2px",
-            background: "#E5E7EB",
+            background: "#DECDB0",
           }}
         />
 
@@ -67,7 +67,7 @@ export default function ProcessNavigation({ activeStageIndex, onSelectStage }: P
             top: "8px",
             width: "2px",
             height: `${(activeStageIndex / (PROCESS_STAGES.length - 1)) * 100}%`,
-            background: "linear-gradient(to bottom, #3B66FF, #8B5CF6)",
+            background: "linear-gradient(to bottom, #BE6C11, #9E7B4F)",
             transition: "height 0.35s cubic-bezier(0.16, 1, 0.3, 1)",
           }}
         />
@@ -105,9 +105,9 @@ export default function ProcessNavigation({ activeStageIndex, onSelectStage }: P
                     width: "12px",
                     height: "12px",
                     borderRadius: "50%",
-                    background: "#FFFFFF",
-                    border: `2px solid ${isActive ? "#3B66FF" : isPassed ? "#8B5CF6" : "#E5E7EB"}`,
-                    boxShadow: isActive ? "0 0 10px rgba(59, 102, 255, 0.5)" : "none",
+                    background: "#FBF7EF",
+                    border: `2px solid ${isActive ? "#BE6C11" : isPassed ? "#9E7B4F" : "#DECDB0"}`,
+                    boxShadow: isActive ? "0 0 10px rgba(190, 108, 17, 0.5)" : "none",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -120,7 +120,7 @@ export default function ProcessNavigation({ activeStageIndex, onSelectStage }: P
                         width: "4px",
                         height: "4px",
                         borderRadius: "50%",
-                        background: "#3B66FF",
+                        background: "#BE6C11",
                       }}
                     />
                   )}
@@ -132,7 +132,7 @@ export default function ProcessNavigation({ activeStageIndex, onSelectStage }: P
                     fontSize: "0.62rem",
                     fontWeight: 800,
                     letterSpacing: "0.14em",
-                    color: isActive ? "#3B66FF" : "#646A76",
+                    color: isActive ? "#BE6C11" : "#4A5B4D",
                     transition: "color 0.2s ease",
                   }}
                 >
@@ -144,7 +144,7 @@ export default function ProcessNavigation({ activeStageIndex, onSelectStage }: P
                     fontSize: "0.82rem",
                     fontWeight: isActive ? 800 : 600,
                     letterSpacing: "0.1em",
-                    color: isActive ? "#111216" : "#646A76",
+                    color: isActive ? "#1F3123" : "#4A5B4D",
                     textTransform: "uppercase",
                     transition: "color 0.2s ease",
                   }}
@@ -158,7 +158,7 @@ export default function ProcessNavigation({ activeStageIndex, onSelectStage }: P
                     style={{
                       width: "16px",
                       height: "2px",
-                      background: "#3B66FF",
+                      background: "#BE6C11",
                       borderRadius: "1px",
                       marginLeft: "0.3rem",
                     }}

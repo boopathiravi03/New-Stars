@@ -1,4 +1,4 @@
-﻿import { useRouter } from "../../router";
+import { useRouter } from "../../router";
 import MagneticButton from "../ui/MagneticButton";
 
 const PROCESS_STEPS = [
@@ -17,10 +17,10 @@ export default function ProcessPreview() {
     <section
       id="process"
       style={{
-        background: "#F8F9FB",
-        borderTop: "1px solid #E5E7EB",
-        borderBottom: "1px solid #E5E7EB",
-        padding: "clamp(5rem, 10vh, 7.5rem) clamp(1.5rem, 5vw, 5.5rem)",
+        background: "#F3EAD8",
+        borderTop: "1px solid #DECDB0",
+        borderBottom: "1px solid #DECDB0",
+        padding: "clamp(3.75rem, 7.5vh, 5.25rem) clamp(1.5rem, 5vw, 5.5rem)",
       }}
     >
       <div style={{ maxWidth: "1400px", margin: "0 auto", boxSizing: "border-box" }}>
@@ -39,19 +39,19 @@ export default function ProcessPreview() {
                 fontSize: "0.62rem",
                 fontWeight: 800,
                 letterSpacing: "0.22em",
-                color: "#3B66FF",
+                color: "#BE6C11",
                 textTransform: "uppercase",
               }}
             >
               HOW WE BUILD
             </span>
-            <span style={{ height: "1px", width: "40px", background: "#3B66FF", opacity: 0.4 }} />
+            <span style={{ height: "1px", width: "40px", background: "#BE6C11", opacity: 0.4 }} />
             <span
               style={{
                 fontSize: "0.58rem",
                 fontWeight: 600,
                 letterSpacing: "0.14em",
-                color: "#646A76",
+                color: "#4A5B4D",
                 textTransform: "uppercase",
               }}
             >
@@ -65,7 +65,7 @@ export default function ProcessPreview() {
               fontWeight: 900,
               lineHeight: 1.02,
               letterSpacing: "-0.03em",
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 1rem 0",
             }}
@@ -78,7 +78,7 @@ export default function ProcessPreview() {
             style={{
               fontSize: "0.95rem",
               lineHeight: 1.6,
-              color: "#646A76",
+              color: "#4A5B4D",
               maxWidth: "580px",
               margin: 0,
             }}
@@ -94,18 +94,18 @@ export default function ProcessPreview() {
             alignItems: "center",
             flexWrap: "wrap",
             gap: "0.75rem 1.25rem",
-            background: "#FFFFFF",
-            border: "1px solid #E5E7EB",
+            background: "#FBF7EF",
+            border: "1px solid #DECDB0",
             borderRadius: "4px",
             padding: "clamp(1.25rem, 2.5vw, 2rem)",
             marginBottom: "2.5rem",
-            boxShadow: "0 2px 14px rgba(17, 18, 22, 0.02)",
+            boxShadow: "0 2px 14px rgba(31, 49, 35, 0.02)",
           }}
         >
           {PROCESS_STEPS.map((step, idx) => (
             <div key={step} style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <span style={{ fontSize: "0.58rem", fontWeight: 800, color: "#3B66FF" }}>
+                <span style={{ fontSize: "0.58rem", fontWeight: 800, color: "#BE6C11" }}>
                   0{idx + 1}
                 </span>
                 <span
@@ -113,7 +113,7 @@ export default function ProcessPreview() {
                     fontSize: "0.82rem",
                     fontWeight: 800,
                     letterSpacing: "0.1em",
-                    color: "#111216",
+                    color: "#1F3123",
                     textTransform: "uppercase",
                   }}
                 >
@@ -121,7 +121,7 @@ export default function ProcessPreview() {
                 </span>
               </div>
               {idx < PROCESS_STEPS.length - 1 && (
-                <span style={{ color: "#3B66FF", fontSize: "0.9rem", fontWeight: 600 }}>
+                <span style={{ color: "#BE6C11", fontSize: "0.9rem", fontWeight: 600 }}>
                   →
                 </span>
               )}

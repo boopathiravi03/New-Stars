@@ -1,4 +1,4 @@
-﻿import { useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
@@ -28,7 +28,7 @@ export default function StarField({ count = 260, reduced = false }: StarFieldPro
       new THREE.PointsMaterial({
         size: 0.012,
         sizeAttenuation: true,
-        color: new THREE.Color("#9CA7BA"),
+        color: new THREE.Color("#B9A079"),
         transparent: true,
         opacity: 0,
         depthWrite: false,

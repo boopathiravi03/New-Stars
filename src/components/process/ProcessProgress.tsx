@@ -1,4 +1,4 @@
-﻿interface ProcessProgressProps {
+interface ProcessProgressProps {
   progress: number; // 0 to 1
   activeStageIndex: number;
   totalStages: number;
@@ -16,19 +16,19 @@ export default function ProcessProgress({
         alignItems: "center",
         justifyContent: "space-between",
         padding: "0.75rem 1rem",
-        background: "#F8F9FB",
-        border: "1px solid #E5E7EB",
+        background: "#F3EAD8",
+        border: "1px solid #DECDB0",
         borderRadius: "4px",
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-        <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#3B66FF" }} />
+        <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#BE6C11" }} />
         <span
           style={{
             fontSize: "0.58rem",
             fontWeight: 800,
             letterSpacing: "0.18em",
-            color: "#111216",
+            color: "#1F3123",
             textTransform: "uppercase",
           }}
         >
@@ -37,17 +37,17 @@ export default function ProcessProgress({
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-        <div style={{ width: "80px", height: "3px", background: "#E5E7EB", borderRadius: "2px", overflow: "hidden" }}>
+        <div style={{ width: "80px", height: "3px", background: "#DECDB0", borderRadius: "2px", overflow: "hidden" }}>
           <div
             style={{
               height: "100%",
               width: `${Math.round(progress * 100)}%`,
-              background: "linear-gradient(90deg, #3B66FF, #8B5CF6)",
+              background: "linear-gradient(90deg, #BE6C11, #9E7B4F)",
               transition: "width 0.2s ease",
             }}
           />
         </div>
-        <span style={{ fontSize: "0.55rem", fontWeight: 700, color: "#646A76" }}>
+        <span style={{ fontSize: "0.55rem", fontWeight: 700, color: "#4A5B4D" }}>
           {Math.round(progress * 100)}%
         </span>
       </div>

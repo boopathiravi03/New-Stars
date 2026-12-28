@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { TECHNOLOGY_FLOW_STEPS } from "../../data/technologies";
@@ -34,7 +34,7 @@ export default function TechnologyFlow() {
     <section
       ref={containerRef}
       style={{
-        background: "#F7F8FA",
+        background: "#F6EFE2",
         borderTop: "1px solid #E2E5EA",
         borderBottom: "1px solid #E2E5EA",
         padding: "clamp(5rem, 10vh, 8.5rem) clamp(1.5rem, 5vw, 5.5rem)",
@@ -44,13 +44,13 @@ export default function TechnologyFlow() {
         {/* Section Header */}
         <div style={{ textAlign: "center", marginBottom: "clamp(3.5rem, 7vh, 5.5rem)" }}>
           <div style={{ display: "inline-flex", alignItems: "center", gap: "0.6rem", marginBottom: "1.25rem" }}>
-            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#3B66FF" }} />
+            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#BE6C11" }} />
             <span
               style={{
                 fontSize: "0.62rem",
                 fontWeight: 800,
                 letterSpacing: "0.22em",
-                color: "#3B66FF",
+                color: "#BE6C11",
                 textTransform: "uppercase",
               }}
             >
@@ -64,7 +64,7 @@ export default function TechnologyFlow() {
               fontWeight: 900,
               lineHeight: 1.02,
               letterSpacing: "-0.03em",
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 1.25rem 0",
             }}
@@ -73,7 +73,7 @@ export default function TechnologyFlow() {
             FLOW.
           </h2>
 
-          <p style={{ fontSize: "0.95rem", lineHeight: 1.6, color: "#5F6470", maxWidth: "540px", margin: "0 auto" }}>
+          <p style={{ fontSize: "0.95rem", lineHeight: 1.6, color: "#445648", maxWidth: "540px", margin: "0 auto" }}>
             From raw concept to scaled digital reality: how architectural layers sequence during modern software development.
           </p>
         </div>
@@ -100,7 +100,7 @@ export default function TechnologyFlow() {
               top: "16px",
               width: "2px",
               height: `${(activeStep / (TECHNOLOGY_FLOW_STEPS.length - 1)) * 100}%`,
-              background: "linear-gradient(to bottom, #3B66FF, #8B5CF6)",
+              background: "linear-gradient(to bottom, #BE6C11, #9E7B4F)",
               transition: "height 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
             }}
           />
@@ -130,12 +130,12 @@ export default function TechnologyFlow() {
                       width: "30px",
                       height: "30px",
                       borderRadius: "50%",
-                      background: "#FFFFFF",
-                      border: `2px solid ${isCurrent ? "#3B66FF" : isPassed ? "#8B5CF6" : "#E2E5EA"}`,
+                      background: "#FBF7EF",
+                      border: `2px solid ${isCurrent ? "#BE6C11" : isPassed ? "#9E7B4F" : "#E2E5EA"}`,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      boxShadow: isCurrent ? "0 0 14px rgba(59, 102, 255, 0.45)" : "none",
+                      boxShadow: isCurrent ? "0 0 14px rgba(190, 108, 17, 0.45)" : "none",
                       transition: "all 0.3s ease",
                     }}
                   >
@@ -143,7 +143,7 @@ export default function TechnologyFlow() {
                       style={{
                         fontSize: "0.58rem",
                         fontWeight: 800,
-                        color: isCurrent ? "#3B66FF" : "#626875",
+                        color: isCurrent ? "#BE6C11" : "#4A5B4D",
                       }}
                     >
                       {step.step}
@@ -153,12 +153,12 @@ export default function TechnologyFlow() {
                   {/* Step content card */}
                   <div
                     style={{
-                      background: isCurrent ? "#FFFFFF" : "rgba(255, 255, 255, 0.6)",
-                      border: `1px solid ${isCurrent ? "#3B66FF" : "#E2E5EA"}`,
+                      background: isCurrent ? "#FBF7EF" : "rgba(251, 247, 239, 0.6)",
+                      border: `1px solid ${isCurrent ? "#BE6C11" : "#E2E5EA"}`,
                       borderRadius: "3px",
                       padding: "1.25rem 1.75rem",
                       width: "100%",
-                      boxShadow: isCurrent ? "0 4px 18px rgba(17, 18, 22, 0.04)" : "none",
+                      boxShadow: isCurrent ? "0 4px 18px rgba(31, 49, 35, 0.04)" : "none",
                       transition: "all 0.25s ease",
                     }}
                   >
@@ -168,7 +168,7 @@ export default function TechnologyFlow() {
                           fontSize: "clamp(1.1rem, 1.8vw, 1.35rem)",
                           fontWeight: 800,
                           letterSpacing: "-0.01em",
-                          color: isCurrent ? "#111216" : "#4A4F5B",
+                          color: isCurrent ? "#1F3123" : "#4A4F5B",
                           textTransform: "uppercase",
                           margin: 0,
                         }}
@@ -181,7 +181,7 @@ export default function TechnologyFlow() {
                           fontSize: "0.55rem",
                           fontWeight: 700,
                           letterSpacing: "0.14em",
-                          color: isCurrent ? "#3B66FF" : "#626875",
+                          color: isCurrent ? "#BE6C11" : "#4A5B4D",
                           textTransform: "uppercase",
                         }}
                       >
@@ -193,7 +193,7 @@ export default function TechnologyFlow() {
                       style={{
                         fontSize: "0.82rem",
                         lineHeight: 1.5,
-                        color: "#5F6470",
+                        color: "#445648",
                         margin: "0.4rem 0 0 0",
                       }}
                     >

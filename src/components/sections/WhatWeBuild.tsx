@@ -1,9 +1,8 @@
-﻿import { useEffect, useRef } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useState } from "react";
+import { motion } from "motion/react";
 import { ArrowRight } from "lucide-react";
-
-gsap.registerPlugin(ScrollTrigger);
+import { useRouter } from "../../router";
+import RevealBlock from "../ui/RevealBlock";
 
 const CAPABILITIES = [
   {
@@ -50,88 +49,48 @@ interface CapabilityRowProps {
   description: string;
   tag: string;
   isFirst: boolean;
+  index: number;
+  onActivate: () => void;
 }
 
-function CapabilityRow({ number, title, description, tag, isFirst }: CapabilityRowProps) {
-  const rowRef = useRef<HTMLLIElement>(null);
+function CapabilityRow({ number, title, description, tag, isFirst, index, onActivate }: CapabilityRowProps) {
+  const [hovered, setHovered] = useState(false);
 
   return (
-    <li
-      ref={rowRef}
+    <motion.li
       className="cap-row"
+      role="button"
+      tabIndex={0}
+      aria-label={`Explore ${title}`}
+      initial={{ opacity: 0, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: "some" }}
+      transition={{ duration: 0.5, delay: Math.min(index * 0.05, 0.25), ease: [0.22, 1, 0.36, 1] }}
+      onClick={onActivate}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onActivate();
+        }
+      }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       style={{
-        borderTop: isFirst ? "1px solid #E4E7EC" : undefined,
-        borderBottom: "1px solid #E4E7EC",
-        padding: "clamp(2rem, 3.8vh, 2.75rem) 0",
+        borderTop: isFirst ? "1px solid #DECDB0" : undefined,
+        borderBottom: "1px solid #DECDB0",
+        padding: hovered
+          ? "clamp(1.75rem, 3.2vh, 2.35rem) 1.5rem"
+          : "clamp(1.75rem, 3.2vh, 2.35rem) 0",
+        background: hovered ? "#FBF7EF" : "transparent",
         display: "grid",
-        gridTemplateColumns: "clamp(3.5rem, 6vw, 5rem) 1fr auto",
+        gridTemplateColumns: "clamp(3rem, 5vw, 4.5rem) minmax(0, 1fr) auto",
         alignItems: "center",
-        gap: "clamp(1.5rem, 3vw, 3rem)",
-        cursor: "default",
-        transition: "background 0.3s ease, padding 0.3s ease",
+        gap: "clamp(1.25rem, 3vw, 3rem)",
+        cursor: "pointer",
+        transition: "background 0.28s ease, padding 0.28s ease",
         position: "relative",
-      }}
-      onMouseEnter={(e) => {
-        const el = e.currentTarget;
-        el.style.background = "#FFFFFF";
-        el.style.paddingLeft = "1.5rem";
-        el.style.paddingRight = "1.5rem";
-        const num = el.querySelector(".cap-num") as HTMLElement;
-        const ttl = el.querySelector(".cap-title") as HTMLElement;
-        const desc = el.querySelector(".cap-desc") as HTMLElement;
-        const line = el.querySelector(".cap-arrow-line") as HTMLElement;
-        const arrow = el.querySelector(".cap-arrow-head") as HTMLElement;
-        if (num) {
-          num.style.transform = "translateX(6px)";
-          num.style.color = "#3B66FF";
-        }
-        if (ttl) {
-          ttl.style.color = "#111216";
-          ttl.style.letterSpacing = "0.02em";
-        }
-        if (desc) {
-          desc.style.color = "#111216";
-          desc.style.opacity = "1";
-        }
-        if (line) {
-          line.style.width = "70px";
-          line.style.borderColor = "#3B66FF";
-        }
-        if (arrow) {
-          arrow.style.color = "#3B66FF";
-          arrow.style.transform = "translateX(4px)";
-        }
-      }}
-      onMouseLeave={(e) => {
-        const el = e.currentTarget;
-        el.style.background = "transparent";
-        el.style.paddingLeft = "0";
-        el.style.paddingRight = "0";
-        const num = el.querySelector(".cap-num") as HTMLElement;
-        const ttl = el.querySelector(".cap-title") as HTMLElement;
-        const desc = el.querySelector(".cap-desc") as HTMLElement;
-        const line = el.querySelector(".cap-arrow-line") as HTMLElement;
-        const arrow = el.querySelector(".cap-arrow-head") as HTMLElement;
-        if (num) {
-          num.style.transform = "translateX(0)";
-          num.style.color = "#8A909B";
-        }
-        if (ttl) {
-          ttl.style.color = "#111216";
-          ttl.style.letterSpacing = "-0.02em";
-        }
-        if (desc) {
-          desc.style.color = "#5F6470";
-          desc.style.opacity = "0.85";
-        }
-        if (line) {
-          line.style.width = "24px";
-          line.style.borderColor = "#E4E7EC";
-        }
-        if (arrow) {
-          arrow.style.color = "#8A909B";
-          arrow.style.transform = "translateX(0)";
-        }
+        boxSizing: "border-box",
+        width: "100%",
       }}
     >
       {/* 01 Number */}
@@ -141,7 +100,8 @@ function CapabilityRow({ number, title, description, tag, isFirst }: CapabilityR
           fontSize: "0.75rem",
           fontWeight: 700,
           letterSpacing: "0.14em",
-          color: "#8A909B",
+          color: hovered ? "#BE6C11" : "#6B7465",
+          transform: hovered ? "translateX(6px)" : "translateX(0)",
           transition: "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s ease",
           fontVariantNumeric: "tabular-nums",
         }}
@@ -150,14 +110,14 @@ function CapabilityRow({ number, title, description, tag, isFirst }: CapabilityR
       </span>
 
       {/* Title & Description */}
-      <div>
+      <div style={{ minWidth: 0 }}>
         <h3
           className="cap-title"
           style={{
             fontSize: "clamp(1.3rem, 2.8vw, 2.1rem)",
             fontWeight: 900,
-            letterSpacing: "-0.02em",
-            color: "#111216",
+            letterSpacing: hovered ? "0.015em" : "-0.02em",
+            color: "#1F3123",
             margin: "0 0 0.45rem",
             textTransform: "uppercase",
             transition: "letter-spacing 0.3s ease, color 0.3s ease",
@@ -171,7 +131,7 @@ function CapabilityRow({ number, title, description, tag, isFirst }: CapabilityR
           style={{
             fontSize: "clamp(0.85rem, 1.2vw, 1.02rem)",
             lineHeight: 1.6,
-            color: "#5F6470",
+            color: "#445648",
             margin: "0 0 0.5rem",
             maxWidth: "540px",
             opacity: 0.85,
@@ -186,7 +146,7 @@ function CapabilityRow({ number, title, description, tag, isFirst }: CapabilityR
             fontSize: "0.58rem",
             fontWeight: 600,
             letterSpacing: "0.14em",
-            color: "#8A909B",
+            color: "#6B7465",
             textTransform: "uppercase",
           }}
         >
@@ -208,10 +168,10 @@ function CapabilityRow({ number, title, description, tag, isFirst }: CapabilityR
           className="cap-arrow-line"
           style={{
             display: "inline-block",
-            width: "24px",
-            height: "1px",
-            background: "#E4E7EC",
-            transition: "width 0.4s cubic-bezier(0.16, 1, 0.3, 1), background 0.3s ease",
+            width: hovered ? "68px" : "24px",
+            height: "1.5px",
+            background: hovered ? "#BE6C11" : "#DECDB0",
+            transition: "width 0.35s cubic-bezier(0.16, 1, 0.3, 1), background 0.25s ease",
           }}
         />
         <span
@@ -219,115 +179,82 @@ function CapabilityRow({ number, title, description, tag, isFirst }: CapabilityR
           style={{
             display: "inline-flex",
             alignItems: "center",
-            color: "#8A909B",
-            transition: "color 0.3s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
+            color: hovered ? "#BE6C11" : "#6B7465",
+            transform: hovered ? "translateX(4px)" : "translateX(0)",
+            transition: "color 0.25s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
           }}
         >
-          <ArrowRight size={16} strokeWidth={2} />
+          <ArrowRight size={16} strokeWidth={2.2} />
         </span>
       </div>
-    </li>
+    </motion.li>
   );
 }
 
 export default function WhatWeBuild() {
-  const sectionRef = useRef<HTMLElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-
-  useEffect(() => {
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (prefersReducedMotion) return;
-
-    const ctx = gsap.context(() => {
-      const rows = listRef.current?.querySelectorAll(".cap-row");
-      if (rows && rows.length > 0) {
-        gsap.fromTo(
-          rows,
-          {
-            opacity: 0,
-            y: 36,
-          },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.9,
-            stagger: 0.08,
-            ease: "power3.out",
-            scrollTrigger: {
-              trigger: listRef.current,
-              start: "top 85%",
-              toggleActions: "play none none none",
-            },
-          }
-        );
-      }
-    }, sectionRef);
-
-    return () => ctx.revert();
-  }, []);
+  const { navigate } = useRouter();
 
   return (
     <section
-      ref={sectionRef}
       id="what-we-build"
       style={{
-        background: "#F7F8FA",
-        padding: "clamp(6rem, 12vh, 10rem) clamp(1.5rem, 5vw, 5.5rem)",
+        background: "#F6EFE2",
+        padding: "clamp(4rem, 8vh, 5.75rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
+        overflowX: "clip",
       }}
       aria-label="What we build"
     >
       <div style={{ maxWidth: "1400px", margin: "0 auto" }}>
         {/* Section Header */}
-        <div style={{ marginBottom: "clamp(3.5rem, 7vh, 5.5rem)" }}>
-          <p
-            style={{
-              fontSize: "0.6rem",
-              fontWeight: 700,
-              letterSpacing: "0.24em",
-              textTransform: "uppercase",
-              color: "#3B66FF",
-              marginBottom: "1.2rem",
-              display: "flex",
-              alignItems: "center",
-              gap: "0.5rem",
-            }}
-          >
-            <span
+        <div style={{ marginBottom: "clamp(2.5rem, 5vh, 3.75rem)" }}>
+          <RevealBlock>
+            <p
               style={{
-                display: "inline-block",
-                width: "20px",
-                height: "1px",
-                background: "#3B66FF",
+                fontSize: "0.6rem",
+                fontWeight: 700,
+                letterSpacing: "0.24em",
+                textTransform: "uppercase",
+                color: "#BE6C11",
+                marginBottom: "1rem",
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
               }}
-            />
-            Capabilities
-          </p>
+            >
+              <span
+                style={{
+                  display: "inline-block",
+                  width: "20px",
+                  height: "1px",
+                  background: "#BE6C11",
+                }}
+              />
+              Capabilities
+            </p>
 
-          <h2
-            style={{
-              fontSize: "clamp(2.5rem, 6.5vw, 5.5rem)",
-              fontWeight: 900,
-              letterSpacing: "-0.035em",
-              lineHeight: 0.93,
-              color: "#111216",
-              textTransform: "uppercase",
-              margin: "0 0 clamp(1rem, 2.5vh, 1.5rem)",
-            }}
-          >
-            WHAT<br />
-            WE<br />
-            BUILD.
-          </h2>
+            <h2
+              style={{
+                fontSize: "clamp(2.5rem, 6.5vw, 5.5rem)",
+                fontWeight: 900,
+                letterSpacing: "-0.035em",
+                lineHeight: 0.93,
+                color: "#1F3123",
+                textTransform: "uppercase",
+                margin: "0 0 clamp(1rem, 2.5vh, 1.5rem)",
+              }}
+            >
+              WHAT<br />
+              WE<br />
+              BUILD.
+            </h2>
+          </RevealBlock>
 
           <p
             style={{
               fontSize: "clamp(0.95rem, 1.35vw, 1.12rem)",
               lineHeight: 1.65,
-              color: "#5F6470",
+              color: "#445648",
               maxWidth: "480px",
               margin: 0,
             }}
@@ -338,7 +265,6 @@ export default function WhatWeBuild() {
 
         {/* Editorial Capability Rows */}
         <ul
-          ref={listRef}
           role="list"
           style={{ listStyle: "none", margin: 0, padding: 0 }}
         >
@@ -350,6 +276,8 @@ export default function WhatWeBuild() {
               description={cap.description}
               tag={cap.tag}
               isFirst={i === 0}
+              index={i}
+              onActivate={() => navigate("/solutions")}
             />
           ))}
         </ul>

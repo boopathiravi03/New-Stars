@@ -1,14 +1,16 @@
-﻿import { Link } from "../../router";
+import { Link, useRouter } from "../../router";
 import Navbar from "../../components/layout/Navbar";
+import Footer from "../../components/layout/Footer";
 import TribalLinguaVisual from "../../components/work/TribalLinguaVisual";
 import MagneticButton from "../../components/ui/MagneticButton";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
 export default function TribalLinguaCaseStudy() {
+  const { navigate } = useRouter();
   return (
     <>
       <Navbar />
-      <main style={{ background: "#F7F8FA", color: "#111216", minHeight: "100vh" }}>
+      <main style={{ background: "#F6EFE2", color: "#1F3123", minHeight: "100vh" }}>
         {/* Project Hero Header */}
         <section
           style={{
@@ -28,16 +30,16 @@ export default function TribalLinguaCaseStudy() {
                 fontSize: "0.62rem",
                 fontWeight: 700,
                 letterSpacing: "0.18em",
-                color: "#5F6470",
+                color: "#445648",
                 textTransform: "uppercase",
                 textDecoration: "none",
                 transition: "color 0.2s ease",
               }}
               onMouseEnter={(e: React.MouseEvent<HTMLAnchorElement>) => {
-                e.currentTarget.style.color = "#111216";
+                e.currentTarget.style.color = "#1F3123";
               }}
               onMouseLeave={(e: React.MouseEvent<HTMLAnchorElement>) => {
-                e.currentTarget.style.color = "#5F6470";
+                e.currentTarget.style.color = "#445648";
               }}
             >
               <ArrowLeft size={14} />
@@ -54,7 +56,7 @@ export default function TribalLinguaCaseStudy() {
                 letterSpacing: "0.14em",
                 textTransform: "uppercase",
                 padding: "3px 8px",
-                background: "rgba(139, 92, 246, 0.1)",
+                background: "rgba(207, 172, 127, 0.1)",
                 color: "#7C3AED",
                 borderRadius: "2px",
               }}
@@ -68,9 +70,9 @@ export default function TribalLinguaCaseStudy() {
                 letterSpacing: "0.14em",
                 textTransform: "uppercase",
                 padding: "3px 8px",
-                background: "#FFFFFF",
-                border: "1px solid #E4E7EC",
-                color: "#5F6470",
+                background: "#FBF7EF",
+                border: "1px solid #DECDB0",
+                color: "#445648",
                 borderRadius: "2px",
               }}
             >
@@ -84,7 +86,7 @@ export default function TribalLinguaCaseStudy() {
               fontWeight: 900,
               letterSpacing: "-0.035em",
               lineHeight: 0.94,
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 1rem",
             }}
@@ -97,7 +99,7 @@ export default function TribalLinguaCaseStudy() {
               fontSize: "clamp(1.1rem, 2vw, 1.45rem)",
               lineHeight: 1.5,
               fontWeight: 600,
-              color: "#8B5CF6",
+              color: "#9E7B4F",
               maxWidth: "760px",
               margin: "0 0 1.5rem",
               textTransform: "uppercase",
@@ -111,7 +113,7 @@ export default function TribalLinguaCaseStudy() {
             style={{
               fontSize: "clamp(0.95rem, 1.25vw, 1.1rem)",
               lineHeight: 1.7,
-              color: "#5F6470",
+              color: "#445648",
               maxWidth: "680px",
               margin: "0 0 3rem",
             }}
@@ -128,9 +130,9 @@ export default function TribalLinguaCaseStudy() {
         {/* Overview & The Problem */}
         <section
           style={{
-            background: "#FFFFFF",
-            borderTop: "1px solid #E4E7EC",
-            borderBottom: "1px solid #E4E7EC",
+            background: "#FBF7EF",
+            borderTop: "1px solid #DECDB0",
+            borderBottom: "1px solid #DECDB0",
             padding: "clamp(5rem, 9vh, 7rem) clamp(1.5rem, 5vw, 5.5rem)",
           }}
         >
@@ -144,25 +146,25 @@ export default function TribalLinguaCaseStudy() {
             }}
           >
             <div>
-              <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#8B5CF6", marginBottom: "0.75rem" }}>
+              <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#9E7B4F", marginBottom: "0.75rem" }}>
                 01 / The Context
               </p>
-              <h2 style={{ fontSize: "clamp(1.6rem, 2.5vw, 2.2rem)", fontWeight: 900, letterSpacing: "-0.02em", color: "#111216", textTransform: "uppercase", margin: "0 0 1.2rem" }}>
+              <h2 style={{ fontSize: "clamp(1.6rem, 2.5vw, 2.2rem)", fontWeight: 900, letterSpacing: "-0.02em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 1.2rem" }}>
                 The Vision
               </h2>
-              <p style={{ fontSize: "0.95rem", lineHeight: 1.7, color: "#5F6470", margin: 0 }}>
+              <p style={{ fontSize: "0.95rem", lineHeight: 1.7, color: "#445648", margin: 0 }}>
                 Over 700 indigenous and regional languages are spoken across the Indian subcontinent, yet conventional commercial LLMs are trained almost entirely on English and high-resource languages. Tribal Lingua AI investigates how open-weights foundational transformer models (such as IndicTrans2) can be fine-tuned on curated parallel corpora to preserve endangered dialects and empower indigenous communities.
               </p>
             </div>
 
             <div>
-              <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#8B5CF6", marginBottom: "0.75rem" }}>
+              <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#9E7B4F", marginBottom: "0.75rem" }}>
                 02 / The Challenge
               </p>
-              <h2 style={{ fontSize: "clamp(1.6rem, 2.5vw, 2.2rem)", fontWeight: 900, letterSpacing: "-0.02em", color: "#111216", textTransform: "uppercase", margin: "0 0 1.2rem" }}>
+              <h2 style={{ fontSize: "clamp(1.6rem, 2.5vw, 2.2rem)", fontWeight: 900, letterSpacing: "-0.02em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 1.2rem" }}>
                 Low-Resource Scarcity
               </h2>
-              <p style={{ fontSize: "0.95rem", lineHeight: 1.7, color: "#5F6470", margin: 0 }}>
+              <p style={{ fontSize: "0.95rem", lineHeight: 1.7, color: "#445648", margin: 0 }}>
                 Many indigenous tongues lack standardized digital keyboards, optical character recognition (OCR) datasets, or parallel digital text. The challenge was creating synthetic parallel data via back-translation while maintaining high morphological fidelity for complex scripts like Ol Chiki (Santali) and Warang Citi (Ho).
               </p>
             </div>
@@ -177,10 +179,10 @@ export default function TribalLinguaCaseStudy() {
             margin: "0 auto",
           }}
         >
-          <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#8B5CF6", marginBottom: "0.75rem" }}>
+          <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#9E7B4F", marginBottom: "0.75rem" }}>
             03 / System Capabilities
           </p>
-          <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#111216", textTransform: "uppercase", margin: "0 0 2.5rem" }}>
+          <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 2.5rem" }}>
             Prototype Pillars
           </h2>
 
@@ -202,17 +204,17 @@ export default function TribalLinguaCaseStudy() {
               <div
                 key={f.title}
                 style={{
-                  background: "#FFFFFF",
-                  border: "1px solid #E4E7EC",
+                  background: "#FBF7EF",
+                  border: "1px solid #DECDB0",
                   borderRadius: "4px",
                   padding: "1.5rem",
-                  boxShadow: "0 2px 10px rgba(17, 18, 22, 0.02)",
+                  boxShadow: "0 2px 10px rgba(31, 49, 35, 0.02)",
                 }}
               >
-                <h3 style={{ fontSize: "1.05rem", fontWeight: 800, color: "#111216", margin: "0 0 0.5rem", textTransform: "uppercase" }}>
+                <h3 style={{ fontSize: "1.05rem", fontWeight: 800, color: "#1F3123", margin: "0 0 0.5rem", textTransform: "uppercase" }}>
                   {f.title}
                 </h3>
-                <p style={{ fontSize: "0.88rem", lineHeight: 1.6, color: "#5F6470", margin: 0 }}>
+                <p style={{ fontSize: "0.88rem", lineHeight: 1.6, color: "#445648", margin: 0 }}>
                   {f.desc}
                 </p>
               </div>
@@ -223,17 +225,17 @@ export default function TribalLinguaCaseStudy() {
         {/* Technology Visual System */}
         <section
           style={{
-            background: "#FFFFFF",
-            borderTop: "1px solid #E4E7EC",
-            borderBottom: "1px solid #E4E7EC",
+            background: "#FBF7EF",
+            borderTop: "1px solid #DECDB0",
+            borderBottom: "1px solid #DECDB0",
             padding: "clamp(5rem, 9vh, 7rem) clamp(1.5rem, 5vw, 5.5rem)",
           }}
         >
           <div style={{ maxWidth: "1400px", margin: "0 auto" }}>
-            <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#8B5CF6", marginBottom: "0.75rem" }}>
+            <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#9E7B4F", marginBottom: "0.75rem" }}>
               04 / Engineering Stack
             </p>
-            <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#111216", textTransform: "uppercase", margin: "0 0 2.5rem" }}>
+            <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 2.5rem" }}>
               Technology Visual Hierarchy
             </h2>
 
@@ -253,19 +255,19 @@ export default function TribalLinguaCaseStudy() {
                 <div
                   key={stack.category}
                   style={{
-                    background: "#F7F8FA",
-                    border: "1px solid #E4E7EC",
+                    background: "#F6EFE2",
+                    border: "1px solid #DECDB0",
                     borderRadius: "4px",
                     padding: "1.5rem",
                   }}
                 >
-                  <span style={{ fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.14em", color: "#8B5CF6", textTransform: "uppercase", display: "block", marginBottom: "1rem" }}>
+                  <span style={{ fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.14em", color: "#9E7B4F", textTransform: "uppercase", display: "block", marginBottom: "1rem" }}>
                     {stack.category}
                   </span>
                   <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.6rem" }}>
                     {stack.items.map((it) => (
-                      <li key={it} style={{ fontSize: "0.85rem", color: "#111216", fontWeight: 600, display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                        <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#8B5CF6" }} />
+                      <li key={it} style={{ fontSize: "0.85rem", color: "#1F3123", fontWeight: 600, display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                        <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#9E7B4F" }} />
                         {it}
                       </li>
                     ))}
@@ -284,17 +286,17 @@ export default function TribalLinguaCaseStudy() {
             margin: "0 auto",
           }}
         >
-          <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#8B5CF6", marginBottom: "0.75rem" }}>
+          <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#9E7B4F", marginBottom: "0.75rem" }}>
             05 / Technical Topology
           </p>
-          <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#111216", textTransform: "uppercase", margin: "0 0 2rem" }}>
+          <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 2rem" }}>
             Translation &amp; Audio Processing Pipeline
           </h2>
 
           <div
             style={{
-              background: "#FFFFFF",
-              border: "1px solid #E4E7EC",
+              background: "#FBF7EF",
+              border: "1px solid #DECDB0",
               borderRadius: "6px",
               padding: "2rem",
               overflowX: "auto",
@@ -310,16 +312,16 @@ export default function TribalLinguaCaseStudy() {
               }}
             >
               {[
-                { title: "AUDIO / TEXT", subtitle: "Speech Ingest & Whisper", color: "#3B66FF" },
-                { title: "TOKENIZER", subtitle: "SentencePiece Byte Pairs", color: "#8B5CF6" },
-                { title: "INDICTRANS2", subtitle: "PyTorch GPU Quantized", color: "#111216" },
+                { title: "AUDIO / TEXT", subtitle: "Speech Ingest & Whisper", color: "#BE6C11" },
+                { title: "TOKENIZER", subtitle: "SentencePiece Byte Pairs", color: "#9E7B4F" },
+                { title: "INDICTRANS2", subtitle: "PyTorch GPU Quantized", color: "#1F3123" },
                 { title: "SPEECH SYNTH", subtitle: "FastSpeech2 Vocoder", color: "#0D9488" },
                 { title: "CLIENT STREAM", subtitle: "Sub-200ms WebSocket Audio", color: "#10B981" },
               ].map((tier, idx) => (
                 <div key={tier.title} style={{ display: "flex", alignItems: "center", flex: 1 }}>
                   <div
                     style={{
-                      background: "#F7F8FA",
+                      background: "#F6EFE2",
                       border: `1px solid ${tier.color}`,
                       borderRadius: "4px",
                       padding: "1rem",
@@ -330,12 +332,12 @@ export default function TribalLinguaCaseStudy() {
                     <span style={{ fontSize: "0.65rem", fontWeight: 800, color: tier.color, letterSpacing: "0.1em", textTransform: "uppercase", display: "block" }}>
                       {tier.title}
                     </span>
-                    <span style={{ fontSize: "0.72rem", color: "#5F6470", marginTop: "4px", display: "block" }}>
+                    <span style={{ fontSize: "0.72rem", color: "#445648", marginTop: "4px", display: "block" }}>
                       {tier.subtitle}
                     </span>
                   </div>
                   {idx < 4 && (
-                    <span style={{ color: "#8A909B", padding: "0 0.5rem", fontSize: "1.1rem" }}>
+                    <span style={{ color: "#6B7465", padding: "0 0.5rem", fontSize: "1.1rem" }}>
                       →
                     </span>
                   )}
@@ -348,9 +350,9 @@ export default function TribalLinguaCaseStudy() {
         {/* Project Navigation */}
         <section
           style={{
-            borderTop: "1px solid #E4E7EC",
-            borderBottom: "1px solid #E4E7EC",
-            background: "#FFFFFF",
+            borderTop: "1px solid #DECDB0",
+            borderBottom: "1px solid #DECDB0",
+            background: "#FBF7EF",
             padding: "2.5rem clamp(1.5rem, 5vw, 5.5rem)",
           }}
         >
@@ -375,7 +377,7 @@ export default function TribalLinguaCaseStudy() {
                 fontWeight: 700,
                 letterSpacing: "0.16em",
                 textTransform: "uppercase",
-                color: "#5F6470",
+                color: "#445648",
                 textDecoration: "none",
               }}
             >
@@ -393,7 +395,7 @@ export default function TribalLinguaCaseStudy() {
                 fontWeight: 700,
                 letterSpacing: "0.16em",
                 textTransform: "uppercase",
-                color: "#111216",
+                color: "#1F3123",
                 textDecoration: "none",
               }}
             >
@@ -408,30 +410,40 @@ export default function TribalLinguaCaseStudy() {
           style={{
             padding: "clamp(6rem, 10vh, 8rem) clamp(1.5rem, 5vw, 5.5rem)",
             textAlign: "center",
-            background: "#F7F8FA",
+            background: "#F6EFE2",
           }}
         >
           <div style={{ maxWidth: "700px", margin: "0 auto" }}>
-            <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#8B5CF6", marginBottom: "0.75rem" }}>
+            <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#9E7B4F", marginBottom: "0.75rem" }}>
               Have an idea like this?
             </p>
-            <h2 style={{ fontSize: "clamp(2rem, 4vw, 3.2rem)", fontWeight: 900, letterSpacing: "-0.03em", color: "#111216", textTransform: "uppercase", margin: "0 0 1.25rem" }}>
+            <h2 style={{ fontSize: "clamp(2rem, 4vw, 3.2rem)", fontWeight: 900, letterSpacing: "-0.03em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 1.25rem" }}>
               Let&apos;s Build What&apos;s Next.
             </h2>
-            <p style={{ fontSize: "1rem", lineHeight: 1.6, color: "#5F6470", margin: "0 0 2rem" }}>
+            <p style={{ fontSize: "1rem", lineHeight: 1.6, color: "#445648", margin: "0 0 2rem" }}>
               We collaborate with visionary founders to turn complex product hypotheses into production-ready platforms.
             </p>
             <MagneticButton
               primary
-              onClick={() => {
-                window.location.href = "mailto:hello@newstars.studio";
-              }}
+              onClick={() => navigate("/contact")}
             >
               START A PROJECT →
             </MagneticButton>
+            <div style={{ marginTop: "3rem", paddingTop: "2rem", borderTop: "1px solid #DECDB0" }}>
+              <p style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.22em", textTransform: "uppercase", color: "#6B7465", marginBottom: "0.5rem" }}>
+                Next Case Study
+              </p>
+              <Link
+                to="/work/farm-trading"
+                style={{ fontSize: "clamp(1.2rem, 2.4vw, 1.7rem)", fontWeight: 800, color: "#1F3123", letterSpacing: "-0.02em" }}
+              >
+                Farm Trading →
+              </Link>
+            </div>
           </div>
         </section>
       </main>
+      <Footer />
     </>
   );
 }

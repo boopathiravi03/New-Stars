@@ -1,9 +1,8 @@
-﻿import { useState, useRef, useEffect } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useState } from "react";
+import { motion } from "motion/react";
 import { ArrowRight } from "lucide-react";
-
-gsap.registerPlugin(ScrollTrigger);
+import { useRouter } from "../../router";
+import RevealBlock from "../ui/RevealBlock";
 
 interface ServiceData {
   number: string;
@@ -74,8 +73,8 @@ const SERVICES: ServiceData[] = [
 
 // ── MINIMAL PROCEDURAL VISUAL SYSTEM ────────────────────────────────────────
 function ServiceVisual({ id, active }: { id: string; active: boolean }) {
-  const strokeColor = active ? "#3B66FF" : "#8A909B";
-  const accentColor = active ? "#8B5CF6" : "#D0D5DD";
+  const strokeColor = active ? "#BE6C11" : "#6B7465";
+  const accentColor = active ? "#9E7B4F" : "#CFAC7F";
 
   switch (id) {
     case "mvp":
@@ -117,7 +116,7 @@ function ServiceVisual({ id, active }: { id: string; active: boolean }) {
       // Intelligence node with satellites
       return (
         <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-          <circle cx="20" cy="20" r="4.5" stroke={strokeColor} strokeWidth="1.8" fill={active ? "rgba(59,102,255,0.12)" : "none"} />
+          <circle cx="20" cy="20" r="4.5" stroke={strokeColor} strokeWidth="1.8" fill={active ? "rgba(190,108,17,0.12)" : "none"} />
           <circle cx="20" cy="8" r="2" stroke={accentColor} strokeWidth="1.4" />
           <circle cx="31" cy="26" r="2" stroke={accentColor} strokeWidth="1.4" />
           <circle cx="9" cy="26" r="2" stroke={accentColor} strokeWidth="1.4" />
@@ -163,7 +162,7 @@ function ServiceVisual({ id, active }: { id: string; active: boolean }) {
       return (
         <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
           <circle cx="20" cy="20" r="11" stroke={strokeColor} strokeWidth="1.5" strokeDasharray="4 3" />
-          <circle cx="20" cy="20" r="3.5" stroke={accentColor} strokeWidth="1.5" fill={active ? "rgba(139,92,246,0.15)" : "none"} />
+          <circle cx="20" cy="20" r="3.5" stroke={accentColor} strokeWidth="1.5" fill={active ? "rgba(207,172,127,0.15)" : "none"} />
           <circle cx="20" cy="9" r="2" fill={strokeColor} />
           <circle cx="20" cy="31" r="2" fill={strokeColor} />
         </svg>
@@ -174,112 +173,79 @@ function ServiceVisual({ id, active }: { id: string; active: boolean }) {
 }
 
 export default function Services() {
+  const { navigate } = useRouter();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const sectionRef = useRef<HTMLElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-
-  useEffect(() => {
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (prefersReducedMotion) return;
-
-    const ctx = gsap.context(() => {
-      const items = listRef.current?.querySelectorAll(".service-row");
-      if (items && items.length > 0) {
-        gsap.fromTo(
-          items,
-          { opacity: 0, y: 32 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.85,
-            stagger: 0.06,
-            ease: "power3.out",
-            scrollTrigger: {
-              trigger: listRef.current,
-              start: "top 85%",
-              toggleActions: "play none none none",
-            },
-          }
-        );
-      }
-    }, sectionRef);
-
-    return () => ctx.revert();
-  }, []);
 
   return (
     <section
-      ref={sectionRef}
       id="services"
       style={{
-        background: "#FFFFFF",
-        padding: "clamp(6rem, 12vh, 10rem) clamp(1.5rem, 5vw, 5.5rem)",
+        background: "#FBF7EF",
+        padding: "clamp(4rem, 8vh, 5.75rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
       }}
       aria-label="New Stars Engineering Services"
     >
       <div style={{ maxWidth: "1400px", margin: "0 auto" }}>
         {/* Section Header */}
-        <div style={{ marginBottom: "clamp(3.5rem, 7vh, 5.5rem)" }}>
-          <p
-            style={{
-              fontSize: "0.6rem",
-              fontWeight: 700,
-              letterSpacing: "0.24em",
-              textTransform: "uppercase",
-              color: "#3B66FF",
-              marginBottom: "1.2rem",
-              display: "flex",
-              alignItems: "center",
-              gap: "0.5rem",
-              margin: "0 0 1.2rem 0",
-            }}
-          >
-            <span
+        <div style={{ marginBottom: "clamp(2.5rem, 5vh, 3.75rem)" }}>
+          <RevealBlock>
+            <p
               style={{
-                display: "inline-block",
-                width: "20px",
-                height: "1px",
-                background: "#3B66FF",
+                fontSize: "0.6rem",
+                fontWeight: 700,
+                letterSpacing: "0.24em",
+                textTransform: "uppercase",
+                color: "#BE6C11",
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                margin: "0 0 1rem 0",
               }}
-            />
-            Services
-          </p>
+            >
+              <span
+                style={{
+                  display: "inline-block",
+                  width: "20px",
+                  height: "1px",
+                  background: "#BE6C11",
+                }}
+              />
+              Services
+            </p>
 
-          <h2
-            style={{
-              fontSize: "clamp(2.5rem, 6.5vw, 5.5rem)",
-              fontWeight: 900,
-              letterSpacing: "-0.035em",
-              lineHeight: 0.93,
-              color: "#111216",
-              textTransform: "uppercase",
-              margin: "0 0 clamp(1rem, 2.5vh, 1.5rem)",
-            }}
-          >
-            FROM IDEA<br />
-            TO PRODUCT.
-          </h2>
+            <h2
+              style={{
+                fontSize: "clamp(2.5rem, 6.5vw, 5.5rem)",
+                fontWeight: 900,
+                letterSpacing: "-0.035em",
+                lineHeight: 0.93,
+                color: "#1F3123",
+                textTransform: "uppercase",
+                margin: "0 0 clamp(1rem, 2.5vh, 1.5rem)",
+              }}
+            >
+              FROM IDEA<br />
+              TO PRODUCT.
+            </h2>
+          </RevealBlock>
 
           <p
             style={{
               fontSize: "clamp(0.95rem, 1.35vw, 1.12rem)",
               lineHeight: 1.65,
-              color: "#5F6470",
+              color: "#445648",
               maxWidth: "520px",
               margin: 0,
             }}
           >
-            End-to-end product engineering for ambitious startups and growing businesses.
+            End-to-end product engineering for ambitious startups and growing businesses. Click any service to start a
+            conversation.
           </p>
         </div>
 
         {/* Large Horizontal Service Rows */}
         <ul
-          ref={listRef}
           role="list"
           style={{ listStyle: "none", margin: 0, padding: 0 }}
           onMouseLeave={() => setHoveredIdx(null)}
@@ -289,36 +255,55 @@ export default function Services() {
             const hasHoverElsewhere = hoveredIdx !== null && !isHovered;
 
             return (
-              <li
+              <motion.li
                 key={srv.number}
                 className="service-row"
+                role="button"
+                tabIndex={0}
+                aria-label={`Inquire about ${srv.name}`}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: "some" }}
+                transition={{ duration: 0.5, delay: Math.min(i * 0.04, 0.24), ease: [0.22, 1, 0.36, 1] }}
+                onClick={() => navigate("/contact")}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    navigate("/contact");
+                  }
+                }}
                 style={{
-                  borderTop: i === 0 ? "1px solid #E4E7EC" : undefined,
-                  borderBottom: isHovered ? "1px solid #111216" : "1px solid #E4E7EC",
+                  borderTop: i === 0 ? "1px solid #DECDB0" : undefined,
+                  borderBottom: isHovered ? "1px solid #1F3123" : "1px solid #DECDB0",
                   padding: isHovered
-                    ? "clamp(2.2rem, 4vh, 2.85rem) 1.5rem"
-                    : "clamp(2rem, 3.8vh, 2.6rem) 0",
-                  background: isHovered ? "#F7F8FA" : "transparent",
-                  display: "grid",
-                  gridTemplateColumns: "clamp(3rem, 5vw, 4.5rem) 1fr auto",
-                  alignItems: "center",
-                  gap: "clamp(1.5rem, 3vw, 3rem)",
-                  cursor: "default",
-                  opacity: hasHoverElsewhere ? 0.45 : 1,
+                    ? "clamp(1.65rem, 3vh, 2.25rem) 1.5rem"
+                    : "clamp(1.5rem, 2.8vh, 2rem) 0",
+                  background: isHovered ? "#F6EFE2" : "transparent",
+                  cursor: "pointer",
                   transition:
-                    "background 0.3s cubic-bezier(0.16, 1, 0.3, 1), padding 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, opacity 0.3s ease",
+                    "background 0.28s cubic-bezier(0.16, 1, 0.3, 1), padding 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease",
                   position: "relative",
                   borderRadius: isHovered ? "4px" : "0px",
                 }}
                 onMouseEnter={() => setHoveredIdx(i)}
               >
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "clamp(3rem, 5vw, 4.5rem) 1fr auto",
+                    alignItems: "center",
+                    gap: "clamp(1.5rem, 3vw, 3rem)",
+                    opacity: hasHoverElsewhere ? 0.5 : 1,
+                    transition: "opacity 0.25s ease",
+                  }}
+                >
                 {/* 01 Number */}
                 <span
                   style={{
                     fontSize: "0.78rem",
                     fontWeight: 700,
                     letterSpacing: "0.14em",
-                    color: isHovered ? "#3B66FF" : "#8A909B",
+                    color: isHovered ? "#BE6C11" : "#6B7465",
                     fontVariantNumeric: "tabular-nums",
                     transition: "color 0.25s ease",
                     alignSelf: "flex-start",
@@ -335,7 +320,7 @@ export default function Services() {
                       fontSize: "clamp(1.25rem, 2.4vw, 1.85rem)",
                       fontWeight: 900,
                       letterSpacing: "-0.02em",
-                      color: "#111216",
+                      color: "#1F3123",
                       margin: "0 0 0.5rem",
                       textTransform: "uppercase",
                       transition: "color 0.25s ease",
@@ -348,7 +333,7 @@ export default function Services() {
                     style={{
                       fontSize: "clamp(0.85rem, 1.15vw, 0.98rem)",
                       lineHeight: 1.62,
-                      color: isHovered ? "#111216" : "#5F6470",
+                      color: isHovered ? "#1F3123" : "#445648",
                       margin: "0 0 1rem",
                       maxWidth: "580px",
                       transition: "color 0.25s ease",
@@ -376,9 +361,9 @@ export default function Services() {
                           textTransform: "uppercase",
                           padding: "2px 8px",
                           borderRadius: "2px",
-                          background: isHovered ? "#FFFFFF" : "#F7F8FA",
-                          border: isHovered ? "1px solid #D0D5DD" : "1px solid #E4E7EC",
-                          color: isHovered ? "#111216" : "#8A909B",
+                          background: isHovered ? "#FBF7EF" : "#F6EFE2",
+                          border: isHovered ? "1px solid #CFAC7F" : "1px solid #DECDB0",
+                          color: isHovered ? "#1F3123" : "#6B7465",
                           transition: "all 0.25s ease",
                         }}
                       >
@@ -417,9 +402,9 @@ export default function Services() {
                       width: "36px",
                       height: "36px",
                       borderRadius: "50%",
-                      background: isHovered ? "#111216" : "transparent",
-                      border: isHovered ? "1px solid #111216" : "1px solid #E4E7EC",
-                      color: isHovered ? "#FFFFFF" : "#8A909B",
+                      background: isHovered ? "#1F3123" : "transparent",
+                      border: isHovered ? "1px solid #1F3123" : "1px solid #DECDB0",
+                      color: isHovered ? "#FBF7EF" : "#6B7465",
                       transform: isHovered ? "translateX(4px)" : "translateX(0)",
                       transition: "all 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
                     }}
@@ -427,7 +412,8 @@ export default function Services() {
                     <ArrowRight size={15} strokeWidth={2.2} />
                   </div>
                 </div>
-              </li>
+                </div>
+              </motion.li>
             );
           })}
         </ul>

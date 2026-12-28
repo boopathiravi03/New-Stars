@@ -1,14 +1,14 @@
-﻿:root {
-  --background: #F7F8FA;
-  --surface: #FFFFFF;
-  --foreground: #111216;
-  --secondary: #5F6470;
-  --muted: #8A909B;
-  --border: #E4E7EC;
-  --border-subtle: #EEF0F4;
-  --accent: #3B66FF;
-  --accent-secondary: #8B5CF6;
-  --accent-subtle: rgba(59, 102, 255, 0.08);
+:root {
+  --background: #F6EFE2;
+  --surface: #FBF7EF;
+  --foreground: #1F3123;
+  --secondary: #445648;
+  --muted: #6B7465;
+  --border: #DECDB0;
+  --border-subtle: #E7DBC5;
+  --accent: #BE6C11;
+  --accent-secondary: #9E7B4F;
+  --accent-subtle: rgba(190, 108, 17, 0.08);
 }
 
 *,
@@ -63,17 +63,17 @@ button {
   width: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #F7F8FA;
+  background: #F6EFE2;
 }
 ::-webkit-scrollbar-thumb {
-  background: #D0D5DD;
+  background: #CFAC7F;
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #98A2B3;
+  background: #A6885E;
 }
 
 ::selection {
-  background: rgba(59, 102, 255, 0.18);
-  color: #111216;
+  background: rgba(190, 108, 17, 0.18);
+  color: #1F3123;
 }

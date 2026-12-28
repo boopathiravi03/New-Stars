@@ -1,9 +1,10 @@
-﻿import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import HeroScene from "./HeroScene";
 import MagneticButton from "../ui/MagneticButton";
 import { runHeroEntrance } from "../../animations/hero";
 import { setupHeroScroll } from "../../animations/scroll";
+import { useRouter } from "../../router";
 
 class WebGLBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },
@@ -29,7 +30,7 @@ function StaticFallback() {
         position: "absolute",
         inset: 0,
         background:
-          "radial-gradient(ellipse 55% 65% at 75% 45%, rgba(59, 102, 255, 0.05) 0%, transparent 65%)",
+          "radial-gradient(ellipse 55% 65% at 75% 45%, rgba(190, 108, 17, 0.05) 0%, transparent 65%)",
         pointerEvents: "none",
       }}
     />
@@ -37,6 +38,7 @@ function StaticFallback() {
 }
 
 export default function Hero() {
+  const { navigate } = useRouter();
   const sectionRef = useRef<HTMLElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const badgeRef = useRef<HTMLDivElement>(null);
@@ -89,7 +91,7 @@ export default function Hero() {
         width: "100%",
         minHeight: "100vh",
         overflow: "hidden",
-        background: "linear-gradient(180deg, #F7F8FA 0%, #FFFFFF 100%)",
+        background: "linear-gradient(180deg, #F6EFE2 0%, #FBF7EF 100%)",
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
@@ -110,9 +112,9 @@ export default function Hero() {
           zIndex: 2,
           pointerEvents: "none",
           background: isMobile
-            ? "radial-gradient(ellipse 90% 60% at 50% 25%, rgba(247,248,250,0.92) 10%, rgba(247,248,250,0.6) 70%, transparent 100%)"
-            : `radial-gradient(ellipse 50% 85% at 0% 50%, rgba(247,248,250,0.95) 25%, rgba(247,248,250,0.5) 65%, transparent 85%),
-               radial-gradient(ellipse 70% 60% at 85% 40%, rgba(59,102,255,0.035) 0%, transparent 65%)`,
+            ? "radial-gradient(ellipse 90% 60% at 50% 25%, rgba(246,239,226,0.92) 10%, rgba(246,239,226,0.6) 70%, transparent 100%)"
+            : `radial-gradient(ellipse 50% 85% at 0% 50%, rgba(246,239,226,0.95) 25%, rgba(246,239,226,0.5) 65%, transparent 85%),
+               radial-gradient(ellipse 70% 60% at 85% 40%, rgba(190,108,17,0.035) 0%, transparent 65%)`,
         }}
       />
 
@@ -150,7 +152,7 @@ export default function Hero() {
               fontWeight: 600,
               letterSpacing: "0.24em",
               textTransform: "uppercase",
-              color: "#5F6470",
+              color: "#445648",
             }}
           >
             <span
@@ -159,7 +161,7 @@ export default function Hero() {
                 display: "inline-block",
                 width: "18px",
                 height: "1px",
-                background: "#3B66FF",
+                background: "#BE6C11",
               }}
             />
             Software &amp; Product Studio
@@ -177,7 +179,7 @@ export default function Hero() {
             fontWeight: 900,
             lineHeight: 0.93,
             letterSpacing: "-0.035em",
-            color: "#111216",
+            color: "#1F3123",
             textTransform: "uppercase",
             maxWidth: isMobile ? "100%" : "48%",
             opacity: 0,
@@ -202,7 +204,7 @@ export default function Hero() {
             style={{
               fontSize: "clamp(0.88rem, 1.2vw, 1.02rem)",
               lineHeight: 1.62,
-              color: "#5F6470",
+              color: "#445648",
               margin: 0,
               fontWeight: 400,
             }}
@@ -214,7 +216,7 @@ export default function Hero() {
               marginTop: "0.6rem",
               fontSize: "clamp(0.78rem, 0.95vw, 0.86rem)",
               lineHeight: 1.65,
-              color: "#8A909B",
+              color: "#6B7465",
               margin: "0.6rem 0 0",
               fontWeight: 400,
             }}
@@ -240,17 +242,13 @@ export default function Hero() {
             primary
             aria-label="Start a project with New Stars"
             icon={<ArrowRight size={13} strokeWidth={2.4} />}
-            onClick={() => {
-              document.getElementById("services")?.scrollIntoView({ behavior: "smooth" });
-            }}
+            onClick={() => navigate("/contact")}
           >
             START A PROJECT
           </MagneticButton>
           <MagneticButton
             aria-label="Explore New Stars work"
-            onClick={() => {
-              document.getElementById("services")?.scrollIntoView({ behavior: "smooth" });
-            }}
+            onClick={() => navigate("/work")}
           >
             EXPLORE OUR WORK
           </MagneticButton>
@@ -266,7 +264,7 @@ export default function Hero() {
           left: 0,
           right: 0,
           height: "120px",
-          background: "linear-gradient(to bottom, transparent, #FFFFFF)",
+          background: "linear-gradient(to bottom, transparent, #FBF7EF)",
           zIndex: 8,
           pointerEvents: "none",
         }}

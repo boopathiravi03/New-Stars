@@ -1,4 +1,4 @@
-﻿import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 interface MagneticButtonProps {
   children: ReactNode;
@@ -58,18 +58,18 @@ export default function MagneticButton({
 
   const primaryStyle: CSSProperties = {
     ...base,
-    background: isHovered ? "#22252A" : "#111216",
-    color: "#FFFFFF",
-    border: "1px solid #111216",
-    boxShadow: isHovered ? "0 4px 16px rgba(17, 18, 22, 0.14)" : "none",
+    background: isHovered ? "#22252A" : "#1F3123",
+    color: "#FBF7EF",
+    border: "1px solid #1F3123",
+    boxShadow: isHovered ? "0 4px 16px rgba(31, 49, 35, 0.14)" : "none",
   };
 
   const secondaryStyle: CSSProperties = {
     ...base,
-    background: isHovered ? "#FFFFFF" : "transparent",
-    color: "#111216",
-    border: isHovered ? "1px solid #C4C9D3" : "1px solid #E4E7EC",
-    boxShadow: isHovered ? "0 2px 10px rgba(17, 18, 22, 0.04)" : "none",
+    background: isHovered ? "#FBF7EF" : "transparent",
+    color: "#1F3123",
+    border: isHovered ? "1px solid #C4C9D3" : "1px solid #DECDB0",
+    boxShadow: isHovered ? "0 2px 10px rgba(31, 49, 35, 0.04)" : "none",
   };
 
   return (

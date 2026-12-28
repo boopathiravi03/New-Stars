@@ -1,4 +1,4 @@
-﻿import { useMemo, useRef, useState, useEffect } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
@@ -7,13 +7,13 @@ interface TechnologyUniverseProps {
 }
 
 const NODES_DATA = [
-  { name: "WEB", pos: [2.1, 0.9, 0.2], color: "#3B66FF" },
+  { name: "WEB", pos: [2.1, 0.9, 0.2], color: "#BE6C11" },
   { name: "MOBILE", pos: [-2.1, 0.9, 0.4], color: "#6366F1" },
-  { name: "AI", pos: [1.6, -1.3, 0.7], color: "#8B5CF6" },
-  { name: "DATA", pos: [-1.6, -1.3, -0.6], color: "#3B66FF" },
-  { name: "CLOUD", pos: [0, 2.2, -0.5], color: "#8B5CF6" },
+  { name: "AI", pos: [1.6, -1.3, 0.7], color: "#9E7B4F" },
+  { name: "DATA", pos: [-1.6, -1.3, -0.6], color: "#BE6C11" },
+  { name: "CLOUD", pos: [0, 2.2, -0.5], color: "#9E7B4F" },
   { name: "AUTOMATION", pos: [0, -2.2, 0.5], color: "#6366F1" },
-  { name: "API", pos: [-2.3, -0.2, 0.2], color: "#3B66FF" },
+  { name: "API", pos: [-2.3, -0.2, 0.2], color: "#BE6C11" },
 ];
 
 function ConstellationScene({ reducedMotion }: { reducedMotion: boolean }) {
@@ -81,8 +81,8 @@ function ConstellationScene({ reducedMotion }: { reducedMotion: boolean }) {
       <mesh ref={coreRef}>
         <sphereGeometry args={[0.75, 32, 32]} />
         <meshStandardMaterial
-          color="#FFFFFF"
-          emissive="#3B66FF"
+          color="#FBF7EF"
+          emissive="#BE6C11"
           emissiveIntensity={0.8}
           roughness={0.2}
           metalness={0.8}
@@ -93,7 +93,7 @@ function ConstellationScene({ reducedMotion }: { reducedMotion: boolean }) {
       <mesh ref={wireRef}>
         <icosahedronGeometry args={[0.98, 1]} />
         <meshStandardMaterial
-          color="#3B66FF"
+          color="#BE6C11"
           wireframe
           transparent
           opacity={0.65}
@@ -103,13 +103,13 @@ function ConstellationScene({ reducedMotion }: { reducedMotion: boolean }) {
       {/* Equatorial Orbit Ring */}
       <mesh ref={ringRef} rotation={[0.4, 0.2, 0]}>
         <torusGeometry args={[1.7, 0.012, 16, 100]} />
-        <meshBasicMaterial color="#8B5CF6" transparent opacity={0.35} />
+        <meshBasicMaterial color="#9E7B4F" transparent opacity={0.35} />
       </mesh>
 
       {/* Outer Halo Ring */}
       <mesh rotation={[-0.5, 0.6, 0.3]}>
         <torusGeometry args={[2.5, 0.009, 16, 100]} />
-        <meshBasicMaterial color="#3B66FF" transparent opacity={0.25} />
+        <meshBasicMaterial color="#BE6C11" transparent opacity={0.25} />
       </mesh>
 
       {/* Satellite Nodes & Dynamic Connecting Lines */}
@@ -135,7 +135,7 @@ function ConstellationScene({ reducedMotion }: { reducedMotion: boolean }) {
             <mesh position={pos}>
               <sphereGeometry args={[0.13, 16, 16]} />
               <meshStandardMaterial
-                color="#FFFFFF"
+                color="#FBF7EF"
                 emissive={node.color}
                 emissiveIntensity={0.7}
                 roughness={0.2}
@@ -165,17 +165,17 @@ export function TechnologyUniverseFallback() {
       <svg width="280" height="280" viewBox="0 0 280 280" style={{ overflow: "visible" }}>
         {/* Concentric Orbits */}
         <circle cx="140" cy="140" r="110" fill="none" stroke="#E2E5EA" strokeWidth="1" strokeDasharray="3 3" />
-        <circle cx="140" cy="140" r="75" fill="none" stroke="#3B66FF" strokeWidth="1" opacity="0.35" />
-        <circle cx="140" cy="140" r="45" fill="none" stroke="#8B5CF6" strokeWidth="0.8" opacity="0.3" />
+        <circle cx="140" cy="140" r="75" fill="none" stroke="#BE6C11" strokeWidth="1" opacity="0.35" />
+        <circle cx="140" cy="140" r="45" fill="none" stroke="#9E7B4F" strokeWidth="0.8" opacity="0.3" />
 
         {/* Central Core */}
-        <circle cx="140" cy="140" r="28" fill="#3B66FF" opacity="0.1" />
-        <circle cx="140" cy="140" r="16" fill="#3B66FF" />
+        <circle cx="140" cy="140" r="28" fill="#BE6C11" opacity="0.1" />
+        <circle cx="140" cy="140" r="16" fill="#BE6C11" />
         <text
           x="140"
           y="144"
           textAnchor="middle"
-          fill="#FFFFFF"
+          fill="#FBF7EF"
           fontSize="7"
           fontWeight="800"
           letterSpacing="0.1em"
@@ -194,13 +194,13 @@ export function TechnologyUniverseFallback() {
           { name: "API", x: 30, y: 140 },
         ].map((node) => (
           <g key={node.name}>
-            <line x1="140" y1="140" x2={node.x} y2={node.y} stroke="#3B66FF" strokeWidth="1" opacity="0.3" />
-            <circle cx={node.x} cy={node.y} r="7" fill="#FFFFFF" stroke="#3B66FF" strokeWidth="2" />
+            <line x1="140" y1="140" x2={node.x} y2={node.y} stroke="#BE6C11" strokeWidth="1" opacity="0.3" />
+            <circle cx={node.x} cy={node.y} r="7" fill="#FBF7EF" stroke="#BE6C11" strokeWidth="2" />
             <text
               x={node.x}
               y={node.y > 140 ? node.y + 16 : node.y - 10}
               textAnchor="middle"
-              fill="#111216"
+              fill="#1F3123"
               fontSize="8"
               fontWeight="700"
               letterSpacing="0.1em"
@@ -215,17 +215,15 @@ export function TechnologyUniverseFallback() {
 }
 
 export default function TechnologyUniverse({ reducedMotion = false }: TechnologyUniverseProps) {
-  const [hasWebGL, setHasWebGL] = useState(true);
-
-  useEffect(() => {
+  const [hasWebGL] = useState(() => {
+    if (typeof document === "undefined") return true;
     try {
       const canvas = document.createElement("canvas");
-      const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
-      if (!gl) setHasWebGL(false);
+      return Boolean(canvas.getContext("webgl") || canvas.getContext("experimental-webgl"));
     } catch {
-      setHasWebGL(false);
+      return false;
     }
-  }, []);
+  });
 
   return (
     <div
@@ -234,7 +232,7 @@ export default function TechnologyUniverse({ reducedMotion = false }: Technology
         width: "100%",
         height: "100%",
         minHeight: "420px",
-        background: "radial-gradient(circle at 50% 50%, #FFFFFF 0%, #F7F8FA 100%)",
+        background: "radial-gradient(circle at 50% 50%, #FBF7EF 0%, #F6EFE2 100%)",
         border: "1px solid #E2E5EA",
         borderRadius: "4px",
         overflow: "hidden",
@@ -258,13 +256,13 @@ export default function TechnologyUniverse({ reducedMotion = false }: Technology
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#3B66FF" }} />
+          <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#BE6C11" }} />
           <span
             style={{
               fontSize: "0.52rem",
               fontWeight: 800,
               letterSpacing: "0.22em",
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
             }}
           >
@@ -276,7 +274,7 @@ export default function TechnologyUniverse({ reducedMotion = false }: Technology
             fontSize: "0.5rem",
             fontWeight: 700,
             letterSpacing: "0.18em",
-            color: "#626875",
+            color: "#4A5B4D",
             textTransform: "uppercase",
           }}
         >
@@ -294,8 +292,8 @@ export default function TechnologyUniverse({ reducedMotion = false }: Technology
             gl={{ antialias: true, alpha: true }}
           >
             <ambientLight intensity={1.3} />
-            <pointLight position={[5, 8, 5]} intensity={1.6} color="#3B66FF" />
-            <pointLight position={[-5, -4, -3]} intensity={0.9} color="#8B5CF6" />
+            <pointLight position={[5, 8, 5]} intensity={1.6} color="#BE6C11" />
+            <pointLight position={[-5, -4, -3]} intensity={0.9} color="#9E7B4F" />
             <ConstellationScene reducedMotion={reducedMotion} />
           </Canvas>
         ) : (
@@ -324,7 +322,7 @@ export default function TechnologyUniverse({ reducedMotion = false }: Technology
             fontSize: "0.5rem",
             fontWeight: 600,
             letterSpacing: "0.14em",
-            color: "#626875",
+            color: "#4A5B4D",
             textTransform: "uppercase",
           }}
         >
@@ -335,7 +333,7 @@ export default function TechnologyUniverse({ reducedMotion = false }: Technology
             fontSize: "0.5rem",
             fontWeight: 700,
             letterSpacing: "0.14em",
-            color: "#3B66FF",
+            color: "#BE6C11",
           }}
         >
           [DYNAMIC LINKED MESH]

@@ -1,13 +1,16 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import MagneticButton from "../ui/MagneticButton";
 import TechnologyUniverse from "./TechnologyUniverse";
+import { useRouter } from "../../router";
 
 export default function TechnologyHero() {
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const { navigate } = useRouter();
+  const [reducedMotion, setReducedMotion] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
     const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
@@ -40,19 +43,19 @@ export default function TechnologyHero() {
                 fontSize: "0.62rem",
                 fontWeight: 800,
                 letterSpacing: "0.22em",
-                color: "#3B66FF",
+                color: "#BE6C11",
                 textTransform: "uppercase",
               }}
             >
               TECHNOLOGY
             </span>
-            <span style={{ height: "1px", width: "42px", background: "#3B66FF", opacity: 0.4 }} />
+            <span style={{ height: "1px", width: "42px", background: "#BE6C11", opacity: 0.4 }} />
             <span
               style={{
                 fontSize: "0.58rem",
                 fontWeight: 600,
                 letterSpacing: "0.14em",
-                color: "#626875",
+                color: "#4A5B4D",
                 textTransform: "uppercase",
               }}
             >
@@ -67,7 +70,7 @@ export default function TechnologyHero() {
               fontWeight: 900,
               lineHeight: 0.98,
               letterSpacing: "-0.04em",
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 2rem 0",
             }}
@@ -83,7 +86,7 @@ export default function TechnologyHero() {
               fontSize: "clamp(1.05rem, 1.8vw, 1.3rem)",
               fontWeight: 500,
               lineHeight: 1.5,
-              color: "#111216",
+              color: "#1F3123",
               maxWidth: "580px",
               margin: "0 0 1rem 0",
             }}
@@ -96,7 +99,7 @@ export default function TechnologyHero() {
               fontSize: "clamp(0.92rem, 1.3vw, 1.05rem)",
               fontWeight: 400,
               lineHeight: 1.6,
-              color: "#5F6470",
+              color: "#445648",
               maxWidth: "580px",
               margin: "0 0 2.5rem 0",
             }}
@@ -108,9 +111,7 @@ export default function TechnologyHero() {
           <div>
             <MagneticButton
               primary
-              onClick={() => {
-                window.location.href = "mailto:hello@newstars.studio";
-              }}
+              onClick={() => navigate("/contact")}
               icon={<span>→</span>}
             >
               TALK ABOUT YOUR PROJECT

@@ -1,4 +1,4 @@
-﻿import { useState, useRef } from "react";
+import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { TECHNOLOGY_CATEGORIES, type TechnologyCategory } from "../../data/technologies";
 
@@ -10,7 +10,7 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
         style={{
           width: "100%",
           height: "220px",
-          background: "#FFFFFF",
+          background: "#FBF7EF",
           border: "1px solid #E2E5EA",
           borderRadius: "4px",
           padding: "1rem",
@@ -26,25 +26,25 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
           <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#E2E5EA" }} />
           <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#E2E5EA" }} />
           <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#E2E5EA" }} />
-          <span style={{ fontSize: "0.55rem", color: "#626875", marginLeft: "0.5rem", letterSpacing: "0.1em" }}>
+          <span style={{ fontSize: "0.55rem", color: "#4A5B4D", marginLeft: "0.5rem", letterSpacing: "0.1em" }}>
             https://viewport.newstars.engine
           </span>
         </div>
         {/* Layered UI planes */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "0.75rem", flex: 1 }}>
-          <div style={{ background: "#F7F8FA", border: "1px dashed #3B66FF", borderRadius: "2px", padding: "0.5rem", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-            <span style={{ fontSize: "0.5rem", fontWeight: 700, color: "#3B66FF" }}>NAV_HIERARCHY</span>
+          <div style={{ background: "#F6EFE2", border: "1px dashed #BE6C11", borderRadius: "2px", padding: "0.5rem", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+            <span style={{ fontSize: "0.5rem", fontWeight: 700, color: "#BE6C11" }}>NAV_HIERARCHY</span>
             <div style={{ height: "8px", background: "#E2E5EA", borderRadius: "1px" }} />
             <div style={{ height: "8px", width: "70%", background: "#E2E5EA", borderRadius: "1px" }} />
           </div>
-          <div style={{ background: "#F7F8FA", border: "1px solid #E2E5EA", borderRadius: "2px", padding: "0.75rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+          <div style={{ background: "#F6EFE2", border: "1px solid #E2E5EA", borderRadius: "2px", padding: "0.75rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "0.5rem", fontWeight: 800, color: "#111216" }}>REACTIVE_CANVAS</span>
-              <span style={{ fontSize: "0.5rem", color: "#3B66FF" }}>60 FPS // HYDRATED</span>
+              <span style={{ fontSize: "0.5rem", fontWeight: 800, color: "#1F3123" }}>REACTIVE_CANVAS</span>
+              <span style={{ fontSize: "0.5rem", color: "#BE6C11" }}>60 FPS // HYDRATED</span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
-              <div style={{ height: "36px", background: "#FFFFFF", border: "1px solid #E2E5EA", borderRadius: "2px" }} />
-              <div style={{ height: "36px", background: "#FFFFFF", border: "1px solid #E2E5EA", borderRadius: "2px" }} />
+              <div style={{ height: "36px", background: "#FBF7EF", border: "1px solid #E2E5EA", borderRadius: "2px" }} />
+              <div style={{ height: "36px", background: "#FBF7EF", border: "1px solid #E2E5EA", borderRadius: "2px" }} />
             </div>
           </div>
         </div>
@@ -58,7 +58,7 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
         style={{
           width: "100%",
           height: "220px",
-          background: "#FFFFFF",
+          background: "#FBF7EF",
           border: "1px solid #E2E5EA",
           borderRadius: "4px",
           padding: "1.25rem",
@@ -74,8 +74,8 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
               <div
                 style={{
                   padding: "0.6rem 0.8rem",
-                  background: i === 3 ? "#3B66FF" : "#F7F8FA",
-                  color: i === 3 ? "#FFFFFF" : "#111216",
+                  background: i === 3 ? "#BE6C11" : "#F6EFE2",
+                  color: i === 3 ? "#FBF7EF" : "#1F3123",
                   border: "1px solid #E2E5EA",
                   borderRadius: "2px",
                   fontSize: "0.55rem",
@@ -89,7 +89,7 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
                 <motion.span
                   animate={{ x: [0, 4, 0] }}
                   transition={{ duration: 1.2, repeat: Infinity }}
-                  style={{ color: "#3B66FF", fontSize: "0.85rem" }}
+                  style={{ color: "#BE6C11", fontSize: "0.85rem" }}
                 >
                   →
                 </motion.span>
@@ -97,7 +97,7 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
             </div>
           ))}
         </div>
-        <div style={{ fontSize: "0.55rem", color: "#626875", textAlign: "center", letterSpacing: "0.1em" }}>
+        <div style={{ fontSize: "0.55rem", color: "#4A5B4D", textAlign: "center", letterSpacing: "0.1em" }}>
           ASYNC PIPELINE // SUB-25MS LATENCY BUDGET
         </div>
       </div>
@@ -110,7 +110,7 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
         style={{
           width: "100%",
           height: "220px",
-          background: "#FFFFFF",
+          background: "#FBF7EF",
           border: "1px solid #E2E5EA",
           borderRadius: "4px",
           padding: "1rem",
@@ -125,29 +125,29 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
           style={{
             width: "100px",
             height: "170px",
-            border: "2px solid #111216",
+            border: "2px solid #1F3123",
             borderRadius: "16px",
             padding: "0.4rem",
             display: "flex",
             flexDirection: "column",
             justifyContent: "space-between",
-            background: "#F7F8FA",
+            background: "#F6EFE2",
           }}
         >
-          <div style={{ width: "24px", height: "4px", background: "#111216", borderRadius: "2px", margin: "0 auto" }} />
+          <div style={{ width: "24px", height: "4px", background: "#1F3123", borderRadius: "2px", margin: "0 auto" }} />
           <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>
-            <div style={{ height: "18px", background: "#3B66FF", borderRadius: "2px", opacity: 0.8 }} />
+            <div style={{ height: "18px", background: "#BE6C11", borderRadius: "2px", opacity: 0.8 }} />
             <div style={{ height: "14px", background: "#E2E5EA", borderRadius: "2px" }} />
             <div style={{ height: "14px", background: "#E2E5EA", borderRadius: "2px" }} />
           </div>
-          <div style={{ width: "32px", height: "3px", background: "#111216", borderRadius: "2px", margin: "0 auto" }} />
+          <div style={{ width: "32px", height: "3px", background: "#1F3123", borderRadius: "2px", margin: "0 auto" }} />
         </div>
 
         {/* Layer breakdowns */}
         <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
           {["Hardware Gestures", "State Reactive Engine", "Offline Cache (SQLite)", "Secure Biometrics"].map((item) => (
-            <div key={item} style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.62rem", color: "#111216", fontWeight: 600 }}>
-              <span style={{ color: "#3B66FF" }}>✓</span>
+            <div key={item} style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.62rem", color: "#1F3123", fontWeight: 600 }}>
+              <span style={{ color: "#BE6C11" }}>✓</span>
               <span>{item}</span>
             </div>
           ))}
@@ -162,7 +162,7 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
         style={{
           width: "100%",
           height: "220px",
-          background: "#FFFFFF",
+          background: "#FBF7EF",
           border: "1px solid #E2E5EA",
           borderRadius: "4px",
           padding: "1.25rem",
@@ -178,9 +178,9 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
               <div
                 style={{
                   padding: "0.6rem 0.85rem",
-                  background: i === 2 ? "#8B5CF6" : "#F7F8FA",
-                  color: i === 2 ? "#FFFFFF" : "#111216",
-                  border: `1px solid ${i === 2 ? "#8B5CF6" : "#E2E5EA"}`,
+                  background: i === 2 ? "#9E7B4F" : "#F6EFE2",
+                  color: i === 2 ? "#FBF7EF" : "#1F3123",
+                  border: `1px solid ${i === 2 ? "#9E7B4F" : "#E2E5EA"}`,
                   borderRadius: "2px",
                   fontSize: "0.55rem",
                   fontWeight: 800,
@@ -189,11 +189,11 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
               >
                 {stage}
               </div>
-              {i < 3 && <span style={{ color: "#8B5CF6", fontSize: "0.85rem" }}>→</span>}
+              {i < 3 && <span style={{ color: "#9E7B4F", fontSize: "0.85rem" }}>→</span>}
             </div>
           ))}
         </div>
-        <div style={{ fontSize: "0.55rem", color: "#626875", textAlign: "center", letterSpacing: "0.1em" }}>
+        <div style={{ fontSize: "0.55rem", color: "#4A5B4D", textAlign: "center", letterSpacing: "0.1em" }}>
           RAG CONTEXT PIPELINE // SEMANTIC VECTOR EMBEDDINGS
         </div>
       </div>
@@ -206,7 +206,7 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
       style={{
         width: "100%",
         height: "220px",
-        background: "#FFFFFF",
+        background: "#FBF7EF",
         border: "1px solid #E2E5EA",
         borderRadius: "4px",
         padding: "1.25rem",
@@ -224,8 +224,8 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
                 fontSize: "0.58rem",
                 fontWeight: 700,
                 letterSpacing: "0.1em",
-                color: "#111216",
-                background: "#F7F8FA",
+                color: "#1F3123",
+                background: "#F6EFE2",
                 border: "1px solid #E2E5EA",
                 padding: "0.45rem 0.75rem",
                 borderRadius: "2px",
@@ -235,12 +235,12 @@ function CategoryVisualDiagram({ category }: { category: TechnologyCategory }) {
               {step}
             </span>
             {idx < category.flowSteps.length - 1 && (
-              <span style={{ color: "#3B66FF", fontSize: "0.75rem" }}>→</span>
+              <span style={{ color: "#BE6C11", fontSize: "0.75rem" }}>→</span>
             )}
           </div>
         ))}
       </div>
-      <div style={{ fontSize: "0.54rem", color: "#626875", textAlign: "center", letterSpacing: "0.1em" }}>
+      <div style={{ fontSize: "0.54rem", color: "#4A5B4D", textAlign: "center", letterSpacing: "0.1em" }}>
         {category.visualSummary}
       </div>
     </div>
@@ -270,19 +270,19 @@ export default function TechnologyCategorySelector() {
               fontSize: "0.62rem",
               fontWeight: 800,
               letterSpacing: "0.22em",
-              color: "#3B66FF",
+              color: "#BE6C11",
               textTransform: "uppercase",
             }}
           >
             ARCHITECTURE STACK
           </span>
-          <span style={{ height: "1px", width: "40px", background: "#3B66FF", opacity: 0.4 }} />
+          <span style={{ height: "1px", width: "40px", background: "#BE6C11", opacity: 0.4 }} />
           <span
             style={{
               fontSize: "0.58rem",
               fontWeight: 600,
               letterSpacing: "0.14em",
-              color: "#626875",
+              color: "#4A5B4D",
               textTransform: "uppercase",
             }}
           >
@@ -296,7 +296,7 @@ export default function TechnologyCategorySelector() {
             fontWeight: 900,
             lineHeight: 1.02,
             letterSpacing: "-0.03em",
-            color: "#111216",
+            color: "#1F3123",
             textTransform: "uppercase",
             margin: 0,
           }}
@@ -343,8 +343,8 @@ export default function TechnologyCategorySelector() {
                     alignItems: "center",
                     justifyContent: "space-between",
                     padding: "1rem 1.25rem",
-                    background: isActive ? "#F7F8FA" : "transparent",
-                    border: `1px solid ${isActive ? "#3B66FF" : "transparent"}`,
+                    background: isActive ? "#F6EFE2" : "transparent",
+                    border: `1px solid ${isActive ? "#BE6C11" : "transparent"}`,
                     borderRadius: "3px",
                     cursor: "pointer",
                     textAlign: "left",
@@ -353,7 +353,7 @@ export default function TechnologyCategorySelector() {
                   }}
                   onMouseEnter={(e) => {
                     if (!isActive) {
-                      e.currentTarget.style.background = "#FFFFFF";
+                      e.currentTarget.style.background = "#FBF7EF";
                       e.currentTarget.style.borderColor = "#E2E5EA";
                     }
                   }}
@@ -364,7 +364,7 @@ export default function TechnologyCategorySelector() {
                     }
                   }}
                   onFocus={(e) => {
-                    e.currentTarget.style.borderColor = "#3B66FF";
+                    e.currentTarget.style.borderColor = "#BE6C11";
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
@@ -373,7 +373,7 @@ export default function TechnologyCategorySelector() {
                         fontSize: "0.62rem",
                         fontWeight: 800,
                         letterSpacing: "0.16em",
-                        color: isActive ? "#3B66FF" : "#626875",
+                        color: isActive ? "#BE6C11" : "#4A5B4D",
                       }}
                     >
                       {cat.number}
@@ -383,7 +383,7 @@ export default function TechnologyCategorySelector() {
                         fontSize: "0.85rem",
                         fontWeight: isActive ? 800 : 600,
                         letterSpacing: "0.08em",
-                        color: isActive ? "#111216" : "#626875",
+                        color: isActive ? "#1F3123" : "#4A5B4D",
                         textTransform: "uppercase",
                       }}
                     >
@@ -394,7 +394,7 @@ export default function TechnologyCategorySelector() {
                   <span
                     style={{
                       fontSize: "0.9rem",
-                      color: isActive ? "#3B66FF" : "#626875",
+                      color: isActive ? "#BE6C11" : "#4A5B4D",
                       transform: isActive ? "translateX(2px)" : "none",
                       transition: "transform 0.2s ease",
                     }}
@@ -413,11 +413,11 @@ export default function TechnologyCategorySelector() {
             id={`panel-${selectedCategory.id}`}
             aria-labelledby={`tab-${selectedCategory.id}`}
             style={{
-              background: "#FFFFFF",
+              background: "#FBF7EF",
               border: "1px solid #E2E5EA",
               borderRadius: "4px",
               padding: "clamp(2rem, 4vw, 3.25rem)",
-              boxShadow: "0 4px 20px rgba(17, 18, 22, 0.02)",
+              boxShadow: "0 4px 20px rgba(31, 49, 35, 0.02)",
             }}
           >
             <AnimatePresence mode="wait">
@@ -435,18 +435,18 @@ export default function TechnologyCategorySelector() {
                       fontSize: "0.6rem",
                       fontWeight: 800,
                       letterSpacing: "0.2em",
-                      color: "#3B66FF",
+                      color: "#BE6C11",
                     }}
                   >
                     LAYER {selectedCategory.number}
                   </span>
-                  <span style={{ height: "1px", width: "24px", background: "#3B66FF", opacity: 0.4 }} />
+                  <span style={{ height: "1px", width: "24px", background: "#BE6C11", opacity: 0.4 }} />
                   <span
                     style={{
                       fontSize: "0.55rem",
                       fontWeight: 600,
                       letterSpacing: "0.12em",
-                      color: "#626875",
+                      color: "#4A5B4D",
                     }}
                   >
                     {selectedCategory.technologies.length} CORE TECHNOLOGIES
@@ -460,7 +460,7 @@ export default function TechnologyCategorySelector() {
                     fontWeight: 900,
                     lineHeight: 1.05,
                     letterSpacing: "-0.03em",
-                    color: "#111216",
+                    color: "#1F3123",
                     textTransform: "uppercase",
                     margin: "0 0 1.25rem 0",
                   }}
@@ -473,7 +473,7 @@ export default function TechnologyCategorySelector() {
                   style={{
                     fontSize: "1rem",
                     lineHeight: 1.6,
-                    color: "#5F6470",
+                    color: "#445648",
                     maxWidth: "680px",
                     margin: "0 0 2rem 0",
                   }}
@@ -488,7 +488,7 @@ export default function TechnologyCategorySelector() {
                       fontSize: "0.55rem",
                       fontWeight: 800,
                       letterSpacing: "0.18em",
-                      color: "#111216",
+                      color: "#1F3123",
                       textTransform: "uppercase",
                       marginBottom: "0.75rem",
                     }}
@@ -503,8 +503,8 @@ export default function TechnologyCategorySelector() {
                           fontSize: "0.65rem",
                           fontWeight: 700,
                           letterSpacing: "0.1em",
-                          color: "#111216",
-                          background: "#F7F8FA",
+                          color: "#1F3123",
+                          background: "#F6EFE2",
                           border: "1px solid #E2E5EA",
                           padding: "0.4rem 0.85rem",
                           borderRadius: "2px",
@@ -523,7 +523,7 @@ export default function TechnologyCategorySelector() {
                       fontSize: "0.55rem",
                       fontWeight: 800,
                       letterSpacing: "0.18em",
-                      color: "#111216",
+                      color: "#1F3123",
                       textTransform: "uppercase",
                       marginBottom: "0.75rem",
                     }}
@@ -547,8 +547,8 @@ export default function TechnologyCategorySelector() {
               <div
                 key={cat.id}
                 style={{
-                  background: "#FFFFFF",
-                  border: `1px solid ${isExpanded ? "#3B66FF" : "#E2E5EA"}`,
+                  background: "#FBF7EF",
+                  border: `1px solid ${isExpanded ? "#BE6C11" : "#E2E5EA"}`,
                   borderRadius: "4px",
                   overflow: "hidden",
                   transition: "border-color 0.25s ease",
@@ -563,21 +563,21 @@ export default function TechnologyCategorySelector() {
                     alignItems: "center",
                     justifyContent: "space-between",
                     padding: "1.25rem",
-                    background: isExpanded ? "#F7F8FA" : "#FFFFFF",
+                    background: isExpanded ? "#F6EFE2" : "#FBF7EF",
                     border: "none",
                     cursor: "pointer",
                     textAlign: "left",
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                    <span style={{ fontSize: "0.65rem", fontWeight: 800, color: "#3B66FF" }}>
+                    <span style={{ fontSize: "0.65rem", fontWeight: 800, color: "#BE6C11" }}>
                       {cat.number}
                     </span>
-                    <span style={{ fontSize: "0.95rem", fontWeight: 800, color: "#111216", textTransform: "uppercase" }}>
+                    <span style={{ fontSize: "0.95rem", fontWeight: 800, color: "#1F3123", textTransform: "uppercase" }}>
                       {cat.title}
                     </span>
                   </div>
-                  <span style={{ fontSize: "0.9rem", color: "#626875" }}>
+                  <span style={{ fontSize: "0.9rem", color: "#4A5B4D" }}>
                     {isExpanded ? "↑" : "↓"}
                   </span>
                 </button>
@@ -585,7 +585,7 @@ export default function TechnologyCategorySelector() {
                 {/* Accordion Body */}
                 {isExpanded && (
                   <div style={{ padding: "1.25rem", borderTop: "1px solid #E2E5EA" }}>
-                    <p style={{ fontSize: "0.85rem", lineHeight: 1.6, color: "#5F6470", margin: "0 0 1.25rem 0" }}>
+                    <p style={{ fontSize: "0.85rem", lineHeight: 1.6, color: "#445648", margin: "0 0 1.25rem 0" }}>
                       {cat.description}
                     </p>
 
@@ -597,10 +597,10 @@ export default function TechnologyCategorySelector() {
                             fontSize: "0.6rem",
                             fontWeight: 700,
                             padding: "0.3rem 0.6rem",
-                            background: "#F7F8FA",
+                            background: "#F6EFE2",
                             border: "1px solid #E2E5EA",
                             borderRadius: "2px",
-                            color: "#111216",
+                            color: "#1F3123",
                           }}
                         >
                           {t}

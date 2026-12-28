@@ -1,0 +1,867 @@
+import { useEffect, useMemo, useRef } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import * as THREE from "three";
+import { OFFICE_ROOMS, ROOM_MAP, resolveWallCollision, type RoomSpec } from "../rooms";
+import type { AgentInfo } from "../types";
+import { AgentCharacter, PlayerAvatar } from "./Characters";
+import CampusEnvironment from "./CampusEnvironment";
+import Workstation3D from "./Workstation3D";
+import { getRoomSignTexture, getWallScreenTexture } from "./screenTextures";
+
+export type CameraViewMode = "overview" | "closeup" | "firstperson";
+
+export interface HandoffBeamEvent {
+  id: string;
+  fromKey: string;
+  toKey: string;
+  color: string;
+  createdAt: number;
+}
+
+interface VirtualOffice3DProps {
+  agents: AgentInfo[];
+  selectedAgentKey: string | null;
+  nearbyAgentKey: string | null;
+  recommendedAgentKey?: string | null;
+  activeStageRoom: string;
+  waitingRooms?: string[];
+  handoffBeams?: HandoffBeamEvent[];
+  focusRoomKey: string | null;
+  cameraView?: CameraViewMode;
+  resetViewSeq?: number;
+  mouseLookLocked?: boolean;
+  onMouseLookChange?: (active: boolean) => void;
+  onSelectAgent: (agent: AgentInfo) => void;
+  onNearbyAgentChange: (agent: AgentInfo | null) => void;
+  onRoomChange: (room: RoomSpec | null) => void;
+}
+
+function HandoffBeam({
+  fromPos,
+  toPos,
+  color,
+  createdAt,
+}: {
+  fromPos: [number, number, number];
+  toPos: [number, number, number];
+  color: string;
+  createdAt: number;
+}) {
+  const orbRef = useRef<THREE.Mesh>(null);
+  const { curve, lineObj } = useMemo(() => {
+    const start = new THREE.Vector3(fromPos[0], 1.5, fromPos[2]);
+    const end = new THREE.Vector3(toPos[0], 1.5, toPos[2]);
+    const mid = start.clone().add(end).multiplyScalar(0.5);
+    mid.y += Math.max(2.6, start.distanceTo(end) * 0.22);
+    const c = new THREE.QuadraticBezierCurve3(start, mid, end);
+    const geo = new THREE.BufferGeometry().setFromPoints(c.getPoints(32));
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.72 });
+    return { curve: c, lineObj: new THREE.Line(geo, mat) };
+  }, [fromPos, toPos, color]);
+
+  useEffect(() => {
+    return () => {
+      lineObj.geometry.dispose();
+      (lineObj.material as THREE.Material).dispose();
+    };
+  }, [lineObj]);
+
+  useFrame(() => {
+    if (!orbRef.current) return;
+    const age = (Date.now() - createdAt) / 1400;
+    const t = age % 1;
+    curve.getPoint(t, orbRef.current.position);
+  });
+
+  return (
+    <group>
+      <primitive object={lineObj} />
+      <mesh ref={orbRef}>
+        <sphereGeometry args={[0.18, 12, 12]} />
+        <meshBasicMaterial color={color} />
+      </mesh>
+    </group>
+  );
+}
+
+function WallDisplay3D({
+  roomKey,
+  title,
+  position,
+  color,
+  highlighted,
+}: {
+  roomKey: string;
+  title: string;
+  position: [number, number, number];
+  color: string;
+  highlighted: boolean;
+}) {
+  const screenTex = useMemo(
+    () => getWallScreenTexture(roomKey, title, color, highlighted),
+    [roomKey, title, color, highlighted]
+  );
+
+  return (
+    <group position={position}>
+      {/* Dual heavy VESA steel wall-mount brackets anchored straight into back wall */}
+      <mesh position={[-1.05, 0, -0.09]}>
+        <boxGeometry args={[0.14, 0.72, 0.14]} />
+        <meshStandardMaterial color="#18181B" roughness={0.4} metalness={0.82} />
+      </mesh>
+      <mesh position={[1.05, 0, -0.09]}>
+        <boxGeometry args={[0.14, 0.72, 0.14]} />
+        <meshStandardMaterial color="#18181B" roughness={0.4} metalness={0.82} />
+      </mesh>
+      {/* Subtle accent bias backlight halo behind display */}
+      <mesh position={[0, 0, -0.045]}>
+        <planeGeometry args={[3.86, 1.98]} />
+        <meshBasicMaterial color={color} transparent opacity={highlighted ? 0.34 : 0.18} />
+      </mesh>
+      {/* Outer anodized brushed-aluminum TV chassis & bezel */}
+      <mesh>
+        <boxGeometry args={[3.72, 1.88, 0.08]} />
+        <meshStandardMaterial color="#111827" roughness={0.32} metalness={0.85} />
+      </mesh>
+      {/* Metallic side accent trims */}
+      <mesh position={[-1.86, 0, 0.01]}>
+        <boxGeometry args={[0.025, 1.88, 0.09]} />
+        <meshStandardMaterial color="#64748B" roughness={0.28} metalness={0.9} />
+      </mesh>
+      <mesh position={[1.86, 0, 0.01]}>
+        <boxGeometry args={[0.025, 1.88, 0.09]} />
+        <meshStandardMaterial color="#64748B" roughness={0.28} metalness={0.9} />
+      </mesh>
+      {/* High-res live procedural CanvasTexture OLED screen */}
+      <mesh position={[0, 0.015, 0.044]}>
+        <planeGeometry args={[3.56, 1.72]} />
+        <meshStandardMaterial
+          map={screenTex}
+          emissive="#FFFFFF"
+          emissiveMap={screenTex}
+          emissiveIntensity={highlighted ? 1.15 : 0.85}
+          roughness={0.14}
+          metalness={0.08}
+        />
+      </mesh>
+      {/* Bottom chin power LED */}
+      <mesh position={[1.66, -0.9, 0.045]}>
+        <boxGeometry args={[0.08, 0.018, 0.008]} />
+        <meshBasicMaterial color={highlighted ? "#10B981" : "#38BDF8"} />
+      </mesh>
+      {/* Top conference webcam bar */}
+      <mesh position={[0, 0.96, 0.03]}>
+        <boxGeometry args={[0.42, 0.055, 0.06]} />
+        <meshStandardMaterial color="#18181B" roughness={0.35} metalness={0.8} />
+      </mesh>
+      <mesh position={[0, 0.96, 0.062]}>
+        <circleGeometry args={[0.014, 12]} />
+        <meshBasicMaterial color="#22D3EE" />
+      </mesh>
+      {/* Lower matte acoustic soundbar */}
+      <mesh position={[0, -1.03, 0.02]}>
+        <boxGeometry args={[1.9, 0.1, 0.12]} />
+        <meshStandardMaterial color="#1F2937" roughness={0.62} metalness={0.45} />
+      </mesh>
+      <mesh position={[0, -1.03, 0.082]}>
+        <boxGeometry args={[1.72, 0.016, 0.006]} />
+        <meshBasicMaterial color={color} />
+      </mesh>
+    </group>
+  );
+}
+
+function RoomSign3D({
+  title,
+  position,
+  color,
+  highlighted,
+}: {
+  title: string;
+  position: [number, number, number];
+  color: string;
+  highlighted: boolean;
+}) {
+  const signTex = useMemo(
+    () => getRoomSignTexture(title, color, highlighted),
+    [title, color, highlighted]
+  );
+
+  return (
+    <group position={position} rotation={[-0.2, 0, 0]}>
+      {/* Twin steel mounting posts anchoring flush into the top crown beam */}
+      <mesh position={[-1.15, -0.31, -0.06]}>
+        <boxGeometry args={[0.1, 0.22, 0.1]} />
+        <meshStandardMaterial color="#1E293B" roughness={0.42} metalness={0.82} />
+      </mesh>
+      <mesh position={[1.15, -0.31, -0.06]}>
+        <boxGeometry args={[0.1, 0.22, 0.1]} />
+        <meshStandardMaterial color="#1E293B" roughness={0.42} metalness={0.82} />
+      </mesh>
+      {/* Brushed dark aluminum fascia backing housing */}
+      <mesh>
+        <boxGeometry args={[3.72, 0.54, 0.09]} />
+        <meshStandardMaterial color="#111827" roughness={0.34} metalness={0.82} />
+      </mesh>
+      {/* Subtle accent halo behind plaque */}
+      <mesh position={[0, 0, -0.05]}>
+        <planeGeometry args={[3.84, 0.64]} />
+        <meshBasicMaterial color={color} transparent opacity={highlighted ? 0.36 : 0.16} />
+      </mesh>
+      {/* Razor-sharp crisp CanvasTexture signage face (no numeric prefix, true 3D depth) */}
+      <mesh position={[0, 0, 0.048]}>
+        <planeGeometry args={[3.64, 0.5]} />
+        <meshStandardMaterial
+          map={signTex}
+          emissive="#FFFFFF"
+          emissiveMap={signTex}
+          emissiveIntensity={highlighted ? 0.98 : 0.78}
+          roughness={0.2}
+          metalness={0.08}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function RoomMesh({ room, highlighted, awaitingApproval }: { room: RoomSpec; highlighted: boolean; awaitingApproval?: boolean }) {
+  const [w, d] = room.size;
+  const [cx, , cz] = room.center;
+  const wallH = 2.6;
+  const glowRef = useRef<THREE.Mesh>(null);
+  const gateRef = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    if (glowRef.current && room.isDelivery) {
+      glowRef.current.rotation.y = t * 0.6;
+    }
+    if (gateRef.current && awaitingApproval) {
+      gateRef.current.rotation.y = t * 2.1;
+      gateRef.current.position.y = 3.65 + Math.sin(t * 4) * 0.14;
+    }
+  });
+
+  return (
+    <group position={[cx, 0, cz]}>
+      {/* Colored interior room floor pad */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+        <planeGeometry args={[w, d]} />
+        <meshStandardMaterial
+          color={highlighted ? room.wallColor : room.floorColor}
+          emissive={room.accent}
+          emissiveIntensity={highlighted ? 0.12 : 0.04}
+          roughness={0.74}
+          metalness={0.12}
+        />
+      </mesh>
+
+      {/* Glowing perimeter accent strips on all 4 edges */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, -d / 2 + 0.07]}>
+        <planeGeometry args={[w, 0.14]} />
+        <meshBasicMaterial color={room.accent} transparent opacity={highlighted ? 1 : 0.72} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, d / 2 - 0.07]}>
+        <planeGeometry args={[w, 0.14]} />
+        <meshBasicMaterial color={room.accent} transparent opacity={highlighted ? 1 : 0.72} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-w / 2 + 0.07, 0.025, 0]}>
+        <planeGeometry args={[0.12, d]} />
+        <meshBasicMaterial color={room.accent} transparent opacity={highlighted ? 0.9 : 0.56} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[w / 2 - 0.07, 0.025, 0]}>
+        <planeGeometry args={[0.12, d]} />
+        <meshBasicMaterial color={room.accent} transparent opacity={highlighted ? 0.9 : 0.56} />
+      </mesh>
+
+      {/* ── Solid Architectural Back Wall (colored + baseboard + top crown molding) ── */}
+      <group position={[0, 0, -d / 2]}>
+        <mesh position={[0, wallH / 2, 0]}>
+          <boxGeometry args={[w, wallH, 0.24]} />
+          <meshStandardMaterial color={room.wallColor} roughness={0.68} metalness={0.08} />
+        </mesh>
+        <mesh position={[0, 0.12, 0.04]}>
+          <boxGeometry args={[w, 0.24, 0.28]} />
+          <meshStandardMaterial color="#E2E8F0" roughness={0.55} />
+        </mesh>
+        <mesh position={[0, wallH + 0.08, 0]}>
+          <boxGeometry args={[w + 0.18, 0.16, 0.34]} />
+          <meshStandardMaterial color="#F1F5F9" roughness={0.48} />
+        </mesh>
+        <mesh position={[0, wallH - 0.22, 0.14]}>
+          <boxGeometry args={[w - 0.4, 0.09, 0.04]} />
+          <meshBasicMaterial color={room.accent} />
+        </mesh>
+      </group>
+
+      {/* ── Solid Colored Left & Right Side Walls (wainscot + tinted glass window + open center doorway) ── */}
+      {[-1, 1].map((side) => {
+        const sx = (side * w) / 2;
+        const segLen = (d - 2.6) / 2;
+        return (
+          <group key={side}>
+            {[-1, 1].map((half) => {
+              const sz = half * (1.3 + segLen / 2);
+              return (
+                <group key={half} position={[sx, 0, sz]}>
+                  {/* Solid painted lower wall */}
+                  <mesh position={[0, 0.72, 0]}>
+                    <boxGeometry args={[0.22, 1.44, segLen]} />
+                    <meshStandardMaterial color={room.wallColor} roughness={0.68} metalness={0.08} />
+                  </mesh>
+                  {/* Baseboard trim */}
+                  <mesh position={[0, 0.1, 0]}>
+                    <boxGeometry args={[0.26, 0.2, segLen + 0.02]} />
+                    <meshStandardMaterial color="#E2E8F0" roughness={0.55} />
+                  </mesh>
+                  {/* Middle window sill rail */}
+                  <mesh position={[0, 1.48, 0]}>
+                    <boxGeometry args={[0.28, 0.1, segLen + 0.04]} />
+                    <meshStandardMaterial color="#F1F5F9" roughness={0.45} />
+                  </mesh>
+                  {/* Colored translucent glass upper window pane */}
+                  <mesh position={[0, 2.02, 0]}>
+                    <boxGeometry args={[0.08, 0.96, segLen - 0.12]} />
+                    <meshStandardMaterial
+                      color={room.accent}
+                      emissive={room.accent}
+                      emissiveIntensity={0.14}
+                      transparent
+                      opacity={0.42}
+                      roughness={0.18}
+                      metalness={0.4}
+                    />
+                  </mesh>
+                  {/* Top crown beam */}
+                  <mesh position={[0, wallH - 0.04, 0]}>
+                    <boxGeometry args={[0.28, 0.18, segLen + 0.06]} />
+                    <meshStandardMaterial color="#F1F5F9" roughness={0.48} />
+                  </mesh>
+                </group>
+              );
+            })}
+          </group>
+        );
+      })}
+
+      {/* ── Low Colored Front Half-Walls flanking wide 3.8m open doorway (keeps camera view clear!) ── */}
+      {[-1, 1].map((side) => {
+        const segW = (w - 3.8) / 2;
+        const fx = side * (1.9 + segW / 2);
+        return (
+          <group key={`front-${side}`} position={[fx, 0, d / 2]}>
+            <mesh position={[0, 0.36, 0]}>
+              <boxGeometry args={[segW, 0.72, 0.22]} />
+              <meshStandardMaterial color={room.wallColor} roughness={0.68} metalness={0.08} />
+            </mesh>
+            <mesh position={[0, 0.76, 0]}>
+              <boxGeometry args={[segW + 0.06, 0.1, 0.28]} />
+              <meshStandardMaterial color="#F1F5F9" roughness={0.48} />
+            </mesh>
+            <mesh position={[0, 0.1, 0]}>
+              <boxGeometry args={[segW + 0.02, 0.2, 0.26]} />
+              <meshStandardMaterial color="#E2E8F0" roughness={0.55} />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {/* ── 4 Crisp White-Slate Corner Structural Columns ── */}
+      {[
+        [-w / 2, -d / 2],
+        [w / 2, -d / 2],
+        [-w / 2, d / 2],
+        [w / 2, d / 2],
+      ].map(([px, pz], idx) => (
+        <mesh key={idx} position={[px, (pz > 0 ? 0.92 : wallH + 0.18) / 2, pz]}>
+          <boxGeometry args={[0.3, pz > 0 ? 0.92 : wallH + 0.18, 0.3]} />
+          <meshStandardMaterial color="#F1F5F9" roughness={0.45} metalness={0.2} />
+        </mesh>
+      ))}
+
+      {/* Architectural top-wall fascia sign (mounted right above the back wall, zero overlap with agents) */}
+      <RoomSign3D
+        title={room.shortTitle}
+        position={[0, wallH + 0.42, -d / 2 + 0.06]}
+        color={room.accent}
+        highlighted={highlighted}
+      />
+
+      {/* Specialized room furniture */}
+      {room.isConference && (
+        <group>
+          <mesh position={[0, 0.45, 0]}>
+            <cylinderGeometry args={[1.9, 1.5, 0.14, 32]} />
+            <meshStandardMaterial color="#272A3A" metalness={0.5} roughness={0.3} />
+          </mesh>
+          <mesh position={[0, 0.95, 0]}>
+            <octahedronGeometry args={[0.35, 0]} />
+            <meshStandardMaterial color="#A855F7" emissive="#22D3EE" emissiveIntensity={0.85} wireframe />
+          </mesh>
+        </group>
+      )}
+
+      {room.isPresentation && (
+        <group>
+          {/* Elevated glowing demo stage + audience benches */}
+          <mesh position={[0, 0.12, -1.6]}>
+            <boxGeometry args={[6.4, 0.24, 2.4]} />
+            <meshStandardMaterial color="#2B241A" emissive="#F59E0B" emissiveIntensity={0.08} roughness={0.55} metalness={0.25} />
+          </mesh>
+          <mesh position={[-2.2, 0.28, 1.2]}>
+            <boxGeometry args={[2.6, 0.42, 0.65]} />
+            <meshStandardMaterial color="#262837" roughness={0.65} metalness={0.2} />
+          </mesh>
+          <mesh position={[2.2, 0.28, 1.2]}>
+            <boxGeometry args={[2.6, 0.42, 0.65]} />
+            <meshStandardMaterial color="#262837" roughness={0.65} metalness={0.2} />
+          </mesh>
+          <mesh position={[-2.2, 0.28, 2.6]}>
+            <boxGeometry args={[2.6, 0.42, 0.65]} />
+            <meshStandardMaterial color="#262837" roughness={0.65} metalness={0.2} />
+          </mesh>
+          <mesh position={[2.2, 0.28, 2.6]}>
+            <boxGeometry args={[2.6, 0.42, 0.65]} />
+            <meshStandardMaterial color="#262837" roughness={0.65} metalness={0.2} />
+          </mesh>
+          {/* Speaker podium */}
+          <mesh position={[2.0, 0.66, -1.3]}>
+            <boxGeometry args={[0.55, 0.88, 0.45]} />
+            <meshStandardMaterial color="#3A2D1E" emissive="#F59E0B" emissiveIntensity={0.18} roughness={0.4} metalness={0.35} />
+          </mesh>
+        </group>
+      )}
+
+      {room.isDelivery && (
+        <group>
+          <mesh position={[0, 0.18, 0]}>
+            <cylinderGeometry args={[2.1, 2.3, 0.36, 32]} />
+            <meshStandardMaterial color="#18181F" metalness={0.8} roughness={0.2} />
+          </mesh>
+          <mesh ref={glowRef} position={[0, 1.5, 0]}>
+            <icosahedronGeometry args={[0.68, 0]} />
+            <meshStandardMaterial
+              color="#2DD4BF"
+              emissive="#22D3EE"
+              emissiveIntensity={0.6}
+              metalness={0.9}
+              roughness={0.12}
+              wireframe
+            />
+          </mesh>
+        </group>
+      )}
+
+      {room.hasHoloBoard && (
+        <WallDisplay3D
+          roomKey={room.key}
+          title={room.title}
+          position={[0, 1.56, -d / 2 + 0.22]}
+          color={room.accent}
+          highlighted={highlighted}
+        />
+      )}
+
+      {/* Floating Amber Approval Gate Beacon when a stage requires HITL sign-off */}
+      {awaitingApproval && (
+        <mesh ref={gateRef} position={[0, 3.65, 0]}>
+          <octahedronGeometry args={[0.32, 0]} />
+          <meshStandardMaterial color="#F59E0B" emissive="#F59E0B" emissiveIntensity={1.2} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+function OfficeSceneContent({
+  agents,
+  selectedAgentKey,
+  nearbyAgentKey,
+  recommendedAgentKey = null,
+  activeStageRoom,
+  waitingRooms = [],
+  handoffBeams = [],
+  focusRoomKey,
+  cameraView = "overview",
+  resetViewSeq = 0,
+  mouseLookLocked = false,
+  onMouseLookChange,
+  onSelectAgent,
+  onNearbyAgentChange,
+  onRoomChange,
+}: VirtualOffice3DProps) {
+  const { camera, gl } = useThree();
+  const keysRef = useRef<Set<string>>(new Set());
+  const playerRef = useRef({ x: 0, z: -12.2, yaw: Math.PI, moving: false });
+  const orbitRef = useRef({ yaw: 0, pitch: 0.58, fpPitch: 0, fpFov: 68, dist: 14.5, dragging: false, lastX: 0, lastY: 0 });
+  const viewRef = useRef<CameraViewMode>(cameraView);
+  const mouseLookRef = useRef<boolean>(mouseLookLocked);
+  const onMouseLookRef = useRef(onMouseLookChange);
+  const lastRoomRef = useRef<string>("");
+  const lastNearbyRef = useRef<string>("");
+  const agentsRef = useRef<AgentInfo[]>(agents);
+  const onNearbyRef = useRef(onNearbyAgentChange);
+  const onSelectRef = useRef(onSelectAgent);
+  useEffect(() => {
+    agentsRef.current = agents;
+  }, [agents]);
+  useEffect(() => {
+    onMouseLookRef.current = onMouseLookChange;
+  }, [onMouseLookChange]);
+
+  const tryLockPointer = (dom: HTMLCanvasElement) => {
+    try {
+      const res = dom.requestPointerLock?.() as unknown as Promise<void> | undefined;
+      if (res && typeof res.catch === "function") {
+        res.catch(() => {});
+      }
+    } catch {
+      // Browser may block programmatic lock; fallback drag-to-look stays active
+    }
+  };
+
+  const tryUnlockPointer = () => {
+    try {
+      if (document.pointerLockElement) {
+        document.exitPointerLock?.();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    mouseLookRef.current = mouseLookLocked;
+    const dom = gl.domElement;
+    if (mouseLookLocked && (viewRef.current === "closeup" || viewRef.current === "firstperson")) {
+      tryLockPointer(dom);
+    } else {
+      tryUnlockPointer();
+    }
+  }, [mouseLookLocked, cameraView, gl]);
+
+  useEffect(() => {
+    viewRef.current = cameraView;
+    const o = orbitRef.current;
+    if (cameraView === "overview") {
+      o.dist = Math.max(o.dist, 14.5);
+      o.pitch = THREE.MathUtils.clamp(o.pitch, 0.45, 0.72);
+      tryUnlockPointer();
+    } else if (cameraView === "closeup") {
+      // Very tight over-the-shoulder role-play view so screens, PC, and bots fill the frame
+      o.dist = 1.55;
+      o.pitch = 0.14;
+    } else {
+      o.fpPitch = 0;
+      o.fpFov = 68;
+    }
+  }, [cameraView]);
+  // Restore exact default camera angle, zoom, and eye pitch when user clicks Reset / presses [R]
+  useEffect(() => {
+    if (resetViewSeq === 0) return;
+    const o = orbitRef.current;
+    o.yaw = 0;
+    o.pitch = 0.58;
+    o.fpPitch = 0;
+    o.fpFov = 68;
+    o.dist = 14.5;
+  }, [resetViewSeq]);
+  useEffect(() => {
+    onNearbyRef.current = onNearbyAgentChange;
+    onSelectRef.current = onSelectAgent;
+  }, [onNearbyAgentChange, onSelectAgent]);
+
+  // Keyboard WASD + Arrow movement + [E] to talk to whichever bot is nearest
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const k = e.key.toLowerCase();
+      if (k === "e" && lastNearbyRef.current) {
+        const nearest = agentsRef.current.find((a) => a.agent_key === lastNearbyRef.current);
+        if (nearest) {
+          onSelectRef.current(nearest);
+        }
+        return;
+      }
+      keysRef.current.add(k);
+    };
+    const up = (e: KeyboardEvent) => keysRef.current.delete(e.key.toLowerCase());
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
+
+  // Pointer-Lock free mouse-look in Close-Up/First-Person + drag orbit fallback + wheel zoom
+  useEffect(() => {
+    const dom = gl.domElement;
+    const applyLookDelta = (dx: number, dy: number) => {
+      const dragSens = viewRef.current === "firstperson" ? 0.0042 : 0.0048;
+      orbitRef.current.yaw -= dx * dragSens;
+      if (viewRef.current === "firstperson") {
+        // Look freely up at wall screens or straight down at keyboard & PC tower
+        orbitRef.current.fpPitch = THREE.MathUtils.clamp(orbitRef.current.fpPitch - dy * 0.0042, -0.85, 0.85);
+      } else {
+        const minPitch = viewRef.current === "closeup" ? -0.08 : 0.18;
+        orbitRef.current.pitch = THREE.MathUtils.clamp(orbitRef.current.pitch + dy * 0.0042, minPitch, 1.18);
+      }
+    };
+    const onDown = (e: MouseEvent) => {
+      if (mouseLookRef.current && (viewRef.current === "closeup" || viewRef.current === "firstperson") && document.pointerLockElement !== dom) {
+        tryLockPointer(dom);
+      }
+      orbitRef.current.dragging = true;
+      orbitRef.current.lastX = e.clientX;
+      orbitRef.current.lastY = e.clientY;
+    };
+    const onMove = (e: MouseEvent) => {
+      if (document.pointerLockElement === dom) {
+        applyLookDelta(e.movementX, e.movementY);
+        return;
+      }
+      if (!orbitRef.current.dragging) return;
+      const dx = e.clientX - orbitRef.current.lastX;
+      const dy = e.clientY - orbitRef.current.lastY;
+      orbitRef.current.lastX = e.clientX;
+      orbitRef.current.lastY = e.clientY;
+      applyLookDelta(dx, dy);
+    };
+    const onUp = () => {
+      orbitRef.current.dragging = false;
+    };
+    const onPointerLockChange = () => {
+      // Esc natively exits Pointer Lock — sync back to normal cursor state immediately
+      if (document.pointerLockElement !== dom && mouseLookRef.current) {
+        mouseLookRef.current = false;
+        onMouseLookRef.current?.(false);
+      }
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (viewRef.current === "firstperson") {
+        // Scroll wheel in First-Person zooms/leans right up to screens (FOV 68 -> 32)
+        orbitRef.current.fpFov = THREE.MathUtils.clamp(orbitRef.current.fpFov + e.deltaY * 0.04, 32, 76);
+        return;
+      }
+      const minDist = viewRef.current === "closeup" ? 0.9 : 1.5;
+      const maxDist = viewRef.current === "closeup" ? 4.8 : 46;
+      orbitRef.current.dist = THREE.MathUtils.clamp(orbitRef.current.dist + e.deltaY * 0.01, minDist, maxDist);
+    };
+    dom.addEventListener("mousedown", onDown);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    document.addEventListener("pointerlockchange", onPointerLockChange);
+    dom.addEventListener("wheel", onWheel, { passive: true });
+    return () => {
+      dom.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      document.removeEventListener("pointerlockchange", onPointerLockChange);
+      dom.removeEventListener("wheel", onWheel);
+      tryUnlockPointer();
+    };
+  }, [gl]);
+
+  // Smooth teleport when user selects a room quick-jump button
+  useEffect(() => {
+    if (!focusRoomKey) return;
+    const room = ROOM_MAP[focusRoomKey];
+    if (room) {
+      const [rx, rz] = resolveWallCollision(room.center[0], room.center[2] + 2.2, room.center[0], room.center[2]);
+      playerRef.current.x = rx;
+      playerRef.current.z = rz;
+    }
+  }, [focusRoomKey]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const keys = keysRef.current;
+    let mx = 0;
+    let mz = 0;
+    if (keys.has("w") || keys.has("arrowup")) mz -= 1;
+    if (keys.has("s") || keys.has("arrowdown")) mz += 1;
+    if (keys.has("a") || keys.has("arrowleft")) mx -= 1;
+    if (keys.has("d") || keys.has("arrowright")) mx += 1;
+
+    const p = playerRef.current;
+    if (mx !== 0 || mz !== 0) {
+      const len = Math.hypot(mx, mz);
+      mx /= len;
+      mz /= len;
+      // Move relative to camera yaw
+      const sin = Math.sin(orbitRef.current.yaw);
+      const cos = Math.cos(orbitRef.current.yaw);
+      const wx = mx * cos + mz * sin;
+      const wz = -mx * sin + mz * cos;
+      const speed = 7.5;
+      const desiredX = p.x + wx * speed * dt;
+      const desiredZ = p.z + wz * speed * dt;
+      const [nx, nz] = resolveWallCollision(desiredX, desiredZ, p.x, p.z, 0.42);
+      p.moving = Math.hypot(nx - p.x, nz - p.z) > 0.001;
+      p.x = nx;
+      p.z = nz;
+      p.yaw = Math.atan2(wx, wz);
+    } else {
+      p.moving = false;
+    }
+
+    // Room detection callback
+    const room = OFFICE_ROOMS.find((r) => {
+      const hw = r.size[0] / 2;
+      const hd = r.size[1] / 2;
+      return p.x >= r.center[0] - hw && p.x <= r.center[0] + hw && p.z >= r.center[2] - hd && p.z <= r.center[2] + hd;
+    }) || null;
+    const rk = room?.key || "";
+    if (rk !== lastRoomRef.current) {
+      lastRoomRef.current = rk;
+      onRoomChange(room);
+    }
+
+    // Live proximity detection for ANY of the 12 bots
+    let closestAgent: AgentInfo | null = null;
+    let closestDist = 4.6;
+    for (const ag of agentsRef.current) {
+      const d = Math.hypot(ag.target_pos[0] - p.x, ag.target_pos[2] - p.z);
+      if (d < closestDist) {
+        closestDist = d;
+        closestAgent = ag;
+      }
+    }
+    const nk = closestAgent?.agent_key || "";
+    if (nk !== lastNearbyRef.current) {
+      lastNearbyRef.current = nk;
+      onNearbyRef.current(closestAgent);
+    }
+
+    // Frame-rate independent smooth camera (Overview / Close-Up Over-Shoulder / First-Person)
+    const o = orbitRef.current;
+    const smooth = 1 - Math.exp(-9 * dt);
+    const mode = viewRef.current;
+    if (mode === "firstperson") {
+      const eyePos = new THREE.Vector3(p.x, 1.48, p.z);
+      camera.position.lerp(eyePos, 1 - Math.exp(-16 * dt));
+      const lookX = p.x - Math.sin(o.yaw) * Math.cos(o.fpPitch) * 6;
+      const lookY = 1.48 + Math.sin(o.fpPitch) * 6;
+      const lookZ = p.z - Math.cos(o.yaw) * Math.cos(o.fpPitch) * 6;
+      camera.lookAt(lookX, lookY, lookZ);
+      if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - o.fpFov) > 0.15) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, o.fpFov, smooth);
+        camera.updateProjectionMatrix();
+      }
+    } else {
+      const shoulder = mode === "closeup" ? 0.34 : 0;
+      const cosY = Math.cos(o.yaw);
+      const sinY = Math.sin(o.yaw);
+      const focusY = mode === "closeup" ? 1.24 : 1.1;
+      const targetX = p.x + sinY * Math.cos(o.pitch) * o.dist + cosY * shoulder;
+      const targetY = (mode === "closeup" ? 1.28 : 1.6) + Math.sin(o.pitch) * o.dist;
+      const targetZ = p.z + cosY * Math.cos(o.pitch) * o.dist - sinY * shoulder;
+      camera.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), smooth);
+      camera.lookAt(p.x + cosY * shoulder * 0.25 - sinY * (mode === "closeup" ? 1.2 : 0), focusY, p.z - sinY * shoulder * 0.25 - cosY * (mode === "closeup" ? 1.2 : 0));
+      const targetFov = mode === "closeup" ? 58 : 48;
+      if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - targetFov) > 0.2) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, smooth);
+        camera.updateProjectionMatrix();
+      }
+    }
+  });
+
+  return (
+    <>
+      <color attach="background" args={["#1A2742"]} />
+      <fog attach="fog" args={["#1A2742", 48, 130]} />
+
+      {/* Vibrant golden-dusk campus lighting so trees, grass, roads, cars, buildings & bots pop naturally */}
+      <ambientLight intensity={0.78} />
+      <hemisphereLight args={["#BAE6FD", "#25573E", 0.95]} />
+      <directionalLight position={[18, 34, 22]} intensity={1.18} color="#FFF4D6" />
+      <pointLight position={[-14, 7, -14]} intensity={24} color="#8B5CF6" distance={34} />
+      <pointLight position={[14, 7, -14]} intensity={20} color="#22D3EE" distance={32} />
+      <pointLight position={[-6, 7, 10]} intensity={22} color="#06B6D4" distance={32} />
+      <pointLight position={[11, 7, 10]} intensity={20} color="#34D399" distance={28} />
+      <pointLight position={[-11, 7, 22]} intensity={26} color="#F59E0B" distance={30} />
+      <pointLight position={[7, 7, 22]} intensity={22} color="#2DD4BF" distance={30} />
+
+      {/* Lush manicured green campus lawn surrounding the roads & buildings */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.025, 4]}>
+        <planeGeometry args={[180, 180]} />
+        <meshStandardMaterial color="#1F513A" roughness={0.94} metalness={0.02} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.018, 4]}>
+        <planeGeometry args={[42, 50]} />
+        <meshStandardMaterial color="#275B43" roughness={0.92} metalness={0.04} />
+      </mesh>
+
+      {/* Tech-Campus Roads, Crosswalks, HQ Arch, Streetlamps, Trees & Surrounding Buildings */}
+      <CampusEnvironment playerPosRef={playerRef} />
+
+      {/* 10 Connected Virtual Office Rooms */}
+      {OFFICE_ROOMS.map((room) => (
+        <RoomMesh
+          key={room.key}
+          room={room}
+          highlighted={room.key === activeStageRoom}
+          awaitingApproval={waitingRooms.includes(room.key)}
+        />
+      ))}
+
+      {/* Live Animated 3D Handoff Beams (lead -> reviewer) */}
+      {handoffBeams.map((beam) => {
+        const fromAg = agents.find((a) => a.agent_key === beam.fromKey);
+        const toAg = agents.find((a) => a.agent_key === beam.toKey);
+        if (!fromAg || !toAg) return null;
+        return (
+          <HandoffBeam
+            key={beam.id}
+            fromPos={fromAg.target_pos}
+            toPos={toAg.target_pos}
+            color={beam.color}
+            createdAt={beam.createdAt}
+          />
+        );
+      })}
+
+      {/* Fully assembled ergonomic workstations: desks, dual live CanvasTexture displays, PCs, peripherals & chairs */}
+      {agents.map((ag) => (
+        <Workstation3D
+          key={`desk-${ag.agent_key}`}
+          position={[ag.desk_pos[0], 0, ag.desk_pos[2] - 0.85]}
+          agentKey={ag.agent_key}
+          accentColor={ag.accent_color}
+          active={ag.state === "WORKING" || ag.state === "TESTING" || ag.state === "COLLABORATING" || ag.state === "PLANNING"}
+        />
+      ))}
+
+      {/* 12 Live Backend-Driven AI Employee Characters */}
+      {agents.map((ag) => (
+        <AgentCharacter
+          key={ag.agent_key}
+          agent={ag}
+          selected={selectedAgentKey === ag.agent_key}
+          nearby={nearbyAgentKey === ag.agent_key}
+          recommended={recommendedAgentKey === ag.agent_key}
+          playerPosRef={playerRef}
+          onSelect={onSelectAgent}
+        />
+      ))}
+
+      {/* Human Founder Avatar (hidden in First-Person inside-sim view) */}
+      <PlayerAvatar positionRef={playerRef} hidden={cameraView === "firstperson"} />
+    </>
+  );
+}
+
+export default function VirtualOffice3D(props: VirtualOffice3DProps) {
+  return (
+    <Canvas
+      camera={{ position: [0, 12, -2], fov: 48, near: 0.05, far: 220 }}
+      dpr={[1, 1.75]}
+      gl={{ antialias: true, powerPreference: "high-performance" }}
+      style={{ width: "100%", height: "100%", background: "#1A2742" }}
+    >
+      <OfficeSceneContent {...props} />
+    </Canvas>
+  );
+}

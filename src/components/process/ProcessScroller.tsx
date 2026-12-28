@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { PROCESS_STAGES } from "../../data/processData";
@@ -13,11 +13,12 @@ export default function ProcessScroller() {
   const [activeStageIndex, setActiveStageIndex] = useState(0);
   const [scrollProgress, setScrollProgress] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
     const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
@@ -112,20 +113,20 @@ export default function ProcessScroller() {
             <div
               key={stage.slug}
               style={{
-                background: "#FFFFFF",
-                border: "1px solid #E5E7EB",
+                background: "#FBF7EF",
+                border: "1px solid #DECDB0",
                 borderRadius: "4px",
                 padding: "1.75rem",
                 marginBottom: "2rem",
-                boxShadow: "0 2px 14px rgba(17, 18, 22, 0.02)",
+                boxShadow: "0 2px 14px rgba(31, 49, 35, 0.02)",
               }}
             >
               {/* Header */}
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.85rem" }}>
-                <span style={{ fontSize: "0.62rem", fontWeight: 800, color: "#3B66FF", letterSpacing: "0.18em" }}>
+                <span style={{ fontSize: "0.62rem", fontWeight: 800, color: "#BE6C11", letterSpacing: "0.18em" }}>
                   {stage.label}
                 </span>
-                <span style={{ fontSize: "0.55rem", fontWeight: 700, color: "#646A76" }}>
+                <span style={{ fontSize: "0.55rem", fontWeight: 700, color: "#4A5B4D" }}>
                   {stage.visualLabel}
                 </span>
               </div>
@@ -137,7 +138,7 @@ export default function ProcessScroller() {
                   fontWeight: 900,
                   lineHeight: 1.1,
                   letterSpacing: "-0.02em",
-                  color: "#111216",
+                  color: "#1F3123",
                   textTransform: "uppercase",
                   margin: "0 0 1rem 0",
                   whiteSpace: "pre-line",
@@ -147,7 +148,7 @@ export default function ProcessScroller() {
               </h3>
 
               {/* Description */}
-              <p style={{ fontSize: "0.9rem", lineHeight: 1.6, color: "#646A76", margin: "0 0 1.5rem 0" }}>
+              <p style={{ fontSize: "0.9rem", lineHeight: 1.6, color: "#4A5B4D", margin: "0 0 1.5rem 0" }}>
                 {stage.description}
               </p>
 
@@ -158,7 +159,7 @@ export default function ProcessScroller() {
 
               {/* Focus tags */}
               <div style={{ marginBottom: "1.25rem" }}>
-                <div style={{ fontSize: "0.52rem", fontWeight: 800, letterSpacing: "0.16em", color: "#111216", textTransform: "uppercase", marginBottom: "0.5rem" }}>
+                <div style={{ fontSize: "0.52rem", fontWeight: 800, letterSpacing: "0.16em", color: "#1F3123", textTransform: "uppercase", marginBottom: "0.5rem" }}>
                   STAGE FOCUS:
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
@@ -168,11 +169,11 @@ export default function ProcessScroller() {
                       style={{
                         fontSize: "0.6rem",
                         fontWeight: 600,
-                        background: "#F8F9FB",
-                        border: "1px solid #E5E7EB",
+                        background: "#F3EAD8",
+                        border: "1px solid #DECDB0",
                         padding: "0.25rem 0.55rem",
                         borderRadius: "2px",
-                        color: "#111216",
+                        color: "#1F3123",
                       }}
                     >
                       {f}
@@ -182,14 +183,14 @@ export default function ProcessScroller() {
               </div>
 
               {/* Deliverables: WHAT YOU GET */}
-              <div style={{ background: "#F8F9FB", border: "1px solid #E5E7EB", borderRadius: "3px", padding: "1rem" }}>
-                <div style={{ fontSize: "0.52rem", fontWeight: 800, letterSpacing: "0.16em", color: "#3B66FF", textTransform: "uppercase", marginBottom: "0.6rem" }}>
+              <div style={{ background: "#F3EAD8", border: "1px solid #DECDB0", borderRadius: "3px", padding: "1rem" }}>
+                <div style={{ fontSize: "0.52rem", fontWeight: 800, letterSpacing: "0.16em", color: "#BE6C11", textTransform: "uppercase", marginBottom: "0.6rem" }}>
                   WHAT YOU GET:
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
                   {stage.deliverables.map((item) => (
-                    <div key={item} style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.76rem", fontWeight: 600, color: "#111216" }}>
-                      <span style={{ color: "#3B66FF" }}>✓</span>
+                    <div key={item} style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.76rem", fontWeight: 600, color: "#1F3123" }}>
+                      <span style={{ color: "#BE6C11" }}>✓</span>
                       <span>{item}</span>
                     </div>
                   ))}

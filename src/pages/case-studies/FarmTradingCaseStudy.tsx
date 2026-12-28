@@ -1,14 +1,16 @@
-﻿import { Link } from "../../router";
+import { Link, useRouter } from "../../router";
 import Navbar from "../../components/layout/Navbar";
+import Footer from "../../components/layout/Footer";
 import FarmTradingVisual from "../../components/work/FarmTradingVisual";
 import MagneticButton from "../../components/ui/MagneticButton";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
 export default function FarmTradingCaseStudy() {
+  const { navigate } = useRouter();
   return (
     <>
       <Navbar />
-      <main style={{ background: "#F7F8FA", color: "#111216", minHeight: "100vh" }}>
+      <main style={{ background: "#F6EFE2", color: "#1F3123", minHeight: "100vh" }}>
         {/* Project Hero Header */}
         <section
           style={{
@@ -28,16 +30,16 @@ export default function FarmTradingCaseStudy() {
                 fontSize: "0.62rem",
                 fontWeight: 700,
                 letterSpacing: "0.18em",
-                color: "#5F6470",
+                color: "#445648",
                 textTransform: "uppercase",
                 textDecoration: "none",
                 transition: "color 0.2s ease",
               }}
               onMouseEnter={(e: React.MouseEvent<HTMLAnchorElement>) => {
-                e.currentTarget.style.color = "#111216";
+                e.currentTarget.style.color = "#1F3123";
               }}
               onMouseLeave={(e: React.MouseEvent<HTMLAnchorElement>) => {
-                e.currentTarget.style.color = "#5F6470";
+                e.currentTarget.style.color = "#445648";
               }}
             >
               <ArrowLeft size={14} />
@@ -68,9 +70,9 @@ export default function FarmTradingCaseStudy() {
                 letterSpacing: "0.14em",
                 textTransform: "uppercase",
                 padding: "3px 8px",
-                background: "#FFFFFF",
-                border: "1px solid #E4E7EC",
-                color: "#5F6470",
+                background: "#FBF7EF",
+                border: "1px solid #DECDB0",
+                color: "#445648",
                 borderRadius: "2px",
               }}
             >
@@ -84,7 +86,7 @@ export default function FarmTradingCaseStudy() {
               fontWeight: 900,
               letterSpacing: "-0.035em",
               lineHeight: 0.94,
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 1rem",
             }}
@@ -97,7 +99,7 @@ export default function FarmTradingCaseStudy() {
               fontSize: "clamp(1.1rem, 2vw, 1.45rem)",
               lineHeight: 1.5,
               fontWeight: 600,
-              color: "#3B66FF",
+              color: "#BE6C11",
               maxWidth: "760px",
               margin: "0 0 1.5rem",
               textTransform: "uppercase",
@@ -111,7 +113,7 @@ export default function FarmTradingCaseStudy() {
             style={{
               fontSize: "clamp(0.95rem, 1.25vw, 1.1rem)",
               lineHeight: 1.7,
-              color: "#5F6470",
+              color: "#445648",
               maxWidth: "680px",
               margin: "0 0 3rem",
             }}
@@ -128,9 +130,9 @@ export default function FarmTradingCaseStudy() {
         {/* Content Section: Overview & Problem */}
         <section
           style={{
-            background: "#FFFFFF",
-            borderTop: "1px solid #E4E7EC",
-            borderBottom: "1px solid #E4E7EC",
+            background: "#FBF7EF",
+            borderTop: "1px solid #DECDB0",
+            borderBottom: "1px solid #DECDB0",
             padding: "clamp(5rem, 9vh, 7rem) clamp(1.5rem, 5vw, 5.5rem)",
           }}
         >
@@ -144,25 +146,25 @@ export default function FarmTradingCaseStudy() {
             }}
           >
             <div>
-              <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#3B66FF", marginBottom: "0.75rem" }}>
+              <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#BE6C11", marginBottom: "0.75rem" }}>
                 01 / The Context
               </p>
-              <h2 style={{ fontSize: "clamp(1.6rem, 2.5vw, 2.2rem)", fontWeight: 900, letterSpacing: "-0.02em", color: "#111216", textTransform: "uppercase", margin: "0 0 1.2rem" }}>
+              <h2 style={{ fontSize: "clamp(1.6rem, 2.5vw, 2.2rem)", fontWeight: 900, letterSpacing: "-0.02em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 1.2rem" }}>
                 Product Overview
               </h2>
-              <p style={{ fontSize: "0.95rem", lineHeight: 1.7, color: "#5F6470", margin: 0 }}>
+              <p style={{ fontSize: "0.95rem", lineHeight: 1.7, color: "#445648", margin: 0 }}>
                 Agricultural commerce in emerging markets is heavily fragmented, relying on multi-tier middlemen with zero price transparency for the farmer. Farm Trading explores an end-to-end digital infrastructure where local commodity pricing is algorithmically benchmarked against spot market data, allowing smallholders to negotiate with verified buyers on equitable terms.
               </p>
             </div>
 
             <div>
-              <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#3B66FF", marginBottom: "0.75rem" }}>
+              <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#BE6C11", marginBottom: "0.75rem" }}>
                 02 / The Challenge
               </p>
-              <h2 style={{ fontSize: "clamp(1.6rem, 2.5vw, 2.2rem)", fontWeight: 900, letterSpacing: "-0.02em", color: "#111216", textTransform: "uppercase", margin: "0 0 1.2rem" }}>
+              <h2 style={{ fontSize: "clamp(1.6rem, 2.5vw, 2.2rem)", fontWeight: 900, letterSpacing: "-0.02em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 1.2rem" }}>
                 The Core Problem
               </h2>
-              <p style={{ fontSize: "0.95rem", lineHeight: 1.7, color: "#5F6470", margin: 0 }}>
+              <p style={{ fontSize: "0.95rem", lineHeight: 1.7, color: "#445648", margin: 0 }}>
                 Farmers frequently sell below fair value due to asymmetric information and lack of refrigerated transit options. Additionally, fragmented logistics often cause delayed pickups and post-harvest spoilage. The goal was to design an automated protocol ensuring transparent price breakdowns and verified transport handoffs.
               </p>
             </div>
@@ -177,10 +179,10 @@ export default function FarmTradingCaseStudy() {
             margin: "0 auto",
           }}
         >
-          <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#3B66FF", marginBottom: "0.75rem" }}>
+          <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#BE6C11", marginBottom: "0.75rem" }}>
             03 / System Capabilities
           </p>
-          <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#111216", textTransform: "uppercase", margin: "0 0 2.5rem" }}>
+          <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 2.5rem" }}>
             Core Architecture Pillars
           </h2>
 
@@ -202,17 +204,17 @@ export default function FarmTradingCaseStudy() {
               <div
                 key={f.title}
                 style={{
-                  background: "#FFFFFF",
-                  border: "1px solid #E4E7EC",
+                  background: "#FBF7EF",
+                  border: "1px solid #DECDB0",
                   borderRadius: "4px",
                   padding: "1.5rem",
-                  boxShadow: "0 2px 10px rgba(17, 18, 22, 0.02)",
+                  boxShadow: "0 2px 10px rgba(31, 49, 35, 0.02)",
                 }}
               >
-                <h3 style={{ fontSize: "1.05rem", fontWeight: 800, color: "#111216", margin: "0 0 0.5rem", textTransform: "uppercase" }}>
+                <h3 style={{ fontSize: "1.05rem", fontWeight: 800, color: "#1F3123", margin: "0 0 0.5rem", textTransform: "uppercase" }}>
                   {f.title}
                 </h3>
-                <p style={{ fontSize: "0.88rem", lineHeight: 1.6, color: "#5F6470", margin: 0 }}>
+                <p style={{ fontSize: "0.88rem", lineHeight: 1.6, color: "#445648", margin: 0 }}>
                   {f.desc}
                 </p>
               </div>
@@ -223,17 +225,17 @@ export default function FarmTradingCaseStudy() {
         {/* Technology Visual System */}
         <section
           style={{
-            background: "#FFFFFF",
-            borderTop: "1px solid #E4E7EC",
-            borderBottom: "1px solid #E4E7EC",
+            background: "#FBF7EF",
+            borderTop: "1px solid #DECDB0",
+            borderBottom: "1px solid #DECDB0",
             padding: "clamp(5rem, 9vh, 7rem) clamp(1.5rem, 5vw, 5.5rem)",
           }}
         >
           <div style={{ maxWidth: "1400px", margin: "0 auto" }}>
-            <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#3B66FF", marginBottom: "0.75rem" }}>
+            <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#BE6C11", marginBottom: "0.75rem" }}>
               04 / Engineering Stack
             </p>
-            <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#111216", textTransform: "uppercase", margin: "0 0 2.5rem" }}>
+            <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 2.5rem" }}>
               Technology Visual Hierarchy
             </h2>
 
@@ -253,8 +255,8 @@ export default function FarmTradingCaseStudy() {
                 <div
                   key={stack.category}
                   style={{
-                    background: "#F7F8FA",
-                    border: "1px solid #E4E7EC",
+                    background: "#F6EFE2",
+                    border: "1px solid #DECDB0",
                     borderRadius: "4px",
                     padding: "1.5rem",
                   }}
@@ -264,8 +266,8 @@ export default function FarmTradingCaseStudy() {
                   </span>
                   <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.6rem" }}>
                     {stack.items.map((it) => (
-                      <li key={it} style={{ fontSize: "0.85rem", color: "#111216", fontWeight: 600, display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                        <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#3B66FF" }} />
+                      <li key={it} style={{ fontSize: "0.85rem", color: "#1F3123", fontWeight: 600, display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                        <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#BE6C11" }} />
                         {it}
                       </li>
                     ))}
@@ -284,17 +286,17 @@ export default function FarmTradingCaseStudy() {
             margin: "0 auto",
           }}
         >
-          <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#3B66FF", marginBottom: "0.75rem" }}>
+          <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#BE6C11", marginBottom: "0.75rem" }}>
             05 / Technical Topology
           </p>
-          <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#111216", textTransform: "uppercase", margin: "0 0 2rem" }}>
+          <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 3rem)", fontWeight: 900, letterSpacing: "-0.025em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 2rem" }}>
             End-To-End Architecture
           </h2>
 
           <div
             style={{
-              background: "#FFFFFF",
-              border: "1px solid #E4E7EC",
+              background: "#FBF7EF",
+              border: "1px solid #DECDB0",
               borderRadius: "6px",
               padding: "2rem",
               overflowX: "auto",
@@ -311,15 +313,15 @@ export default function FarmTradingCaseStudy() {
             >
               {[
                 { title: "USER LAYER", subtitle: "Farmers · Dealers · Drivers", color: "#10B981" },
-                { title: "EDGE GATEWAY", subtitle: "Cloudflare Workers & SSL", color: "#3B66FF" },
-                { title: "CORE SERVICES", subtitle: "FastAPI & Bidding Broker", color: "#111216" },
-                { title: "AI INFERENCE", subtitle: "PyTorch & APMC Models", color: "#8B5CF6" },
+                { title: "EDGE GATEWAY", subtitle: "Cloudflare Workers & SSL", color: "#BE6C11" },
+                { title: "CORE SERVICES", subtitle: "FastAPI & Bidding Broker", color: "#1F3123" },
+                { title: "AI INFERENCE", subtitle: "PyTorch & APMC Models", color: "#9E7B4F" },
                 { title: "PERSISTENCE", subtitle: "PostgreSQL & Timescale", color: "#64748B" },
               ].map((tier, idx) => (
                 <div key={tier.title} style={{ display: "flex", alignItems: "center", flex: 1 }}>
                   <div
                     style={{
-                      background: "#F7F8FA",
+                      background: "#F6EFE2",
                       border: `1px solid ${tier.color}`,
                       borderRadius: "4px",
                       padding: "1rem",
@@ -330,12 +332,12 @@ export default function FarmTradingCaseStudy() {
                     <span style={{ fontSize: "0.65rem", fontWeight: 800, color: tier.color, letterSpacing: "0.1em", textTransform: "uppercase", display: "block" }}>
                       {tier.title}
                     </span>
-                    <span style={{ fontSize: "0.72rem", color: "#5F6470", marginTop: "4px", display: "block" }}>
+                    <span style={{ fontSize: "0.72rem", color: "#445648", marginTop: "4px", display: "block" }}>
                       {tier.subtitle}
                     </span>
                   </div>
                   {idx < 4 && (
-                    <span style={{ color: "#8A909B", padding: "0 0.5rem", fontSize: "1.1rem" }}>
+                    <span style={{ color: "#6B7465", padding: "0 0.5rem", fontSize: "1.1rem" }}>
                       →
                     </span>
                   )}
@@ -348,9 +350,9 @@ export default function FarmTradingCaseStudy() {
         {/* Project Navigation (Previous / Next) */}
         <section
           style={{
-            borderTop: "1px solid #E4E7EC",
-            borderBottom: "1px solid #E4E7EC",
-            background: "#FFFFFF",
+            borderTop: "1px solid #DECDB0",
+            borderBottom: "1px solid #DECDB0",
+            background: "#FBF7EF",
             padding: "2.5rem clamp(1.5rem, 5vw, 5.5rem)",
           }}
         >
@@ -375,7 +377,7 @@ export default function FarmTradingCaseStudy() {
                 fontWeight: 700,
                 letterSpacing: "0.16em",
                 textTransform: "uppercase",
-                color: "#5F6470",
+                color: "#445648",
                 textDecoration: "none",
               }}
             >
@@ -393,7 +395,7 @@ export default function FarmTradingCaseStudy() {
                 fontWeight: 700,
                 letterSpacing: "0.16em",
                 textTransform: "uppercase",
-                color: "#111216",
+                color: "#1F3123",
                 textDecoration: "none",
               }}
             >
@@ -408,30 +410,40 @@ export default function FarmTradingCaseStudy() {
           style={{
             padding: "clamp(6rem, 10vh, 8rem) clamp(1.5rem, 5vw, 5.5rem)",
             textAlign: "center",
-            background: "#F7F8FA",
+            background: "#F6EFE2",
           }}
         >
           <div style={{ maxWidth: "700px", margin: "0 auto" }}>
-            <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#3B66FF", marginBottom: "0.75rem" }}>
+            <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "#BE6C11", marginBottom: "0.75rem" }}>
               Have an idea like this?
             </p>
-            <h2 style={{ fontSize: "clamp(2rem, 4vw, 3.2rem)", fontWeight: 900, letterSpacing: "-0.03em", color: "#111216", textTransform: "uppercase", margin: "0 0 1.25rem" }}>
+            <h2 style={{ fontSize: "clamp(2rem, 4vw, 3.2rem)", fontWeight: 900, letterSpacing: "-0.03em", color: "#1F3123", textTransform: "uppercase", margin: "0 0 1.25rem" }}>
               Let&apos;s Build What&apos;s Next.
             </h2>
-            <p style={{ fontSize: "1rem", lineHeight: 1.6, color: "#5F6470", margin: "0 0 2rem" }}>
+            <p style={{ fontSize: "1rem", lineHeight: 1.6, color: "#445648", margin: "0 0 2rem" }}>
               We collaborate with visionary founders to turn complex product hypotheses into production-ready platforms.
             </p>
             <MagneticButton
               primary
-              onClick={() => {
-                window.location.href = "mailto:hello@newstars.studio";
-              }}
+              onClick={() => navigate("/contact")}
             >
               START A PROJECT →
             </MagneticButton>
+            <div style={{ marginTop: "3rem", paddingTop: "2rem", borderTop: "1px solid #DECDB0" }}>
+              <p style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.22em", textTransform: "uppercase", color: "#6B7465", marginBottom: "0.5rem" }}>
+                Next Case Study
+              </p>
+              <Link
+                to="/work/vission-health"
+                style={{ fontSize: "clamp(1.2rem, 2.4vw, 1.7rem)", fontWeight: 800, color: "#1F3123", letterSpacing: "-0.02em" }}
+              >
+                Vission Health →
+              </Link>
+            </div>
           </div>
         </section>
       </main>
+      <Footer />
     </>
   );
 }

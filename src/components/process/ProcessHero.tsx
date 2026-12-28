@@ -1,13 +1,16 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import MagneticButton from "../ui/MagneticButton";
 import ProcessScene from "./ProcessScene";
+import { useRouter } from "../../router";
 
 export default function ProcessHero() {
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const { navigate } = useRouter();
+  const [reducedMotion, setReducedMotion] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
     const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
@@ -40,19 +43,19 @@ export default function ProcessHero() {
                 fontSize: "0.62rem",
                 fontWeight: 800,
                 letterSpacing: "0.22em",
-                color: "#3B66FF",
+                color: "#BE6C11",
                 textTransform: "uppercase",
               }}
             >
               HOW WE BUILD
             </span>
-            <span style={{ height: "1px", width: "40px", background: "#3B66FF", opacity: 0.4 }} />
+            <span style={{ height: "1px", width: "40px", background: "#BE6C11", opacity: 0.4 }} />
             <span
               style={{
                 fontSize: "0.58rem",
                 fontWeight: 600,
                 letterSpacing: "0.14em",
-                color: "#646A76",
+                color: "#4A5B4D",
                 textTransform: "uppercase",
               }}
             >
@@ -67,7 +70,7 @@ export default function ProcessHero() {
               fontWeight: 900,
               lineHeight: 0.96,
               letterSpacing: "-0.04em",
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 2rem 0",
             }}
@@ -82,7 +85,7 @@ export default function ProcessHero() {
               fontSize: "clamp(1.05rem, 1.8vw, 1.28rem)",
               fontWeight: 500,
               lineHeight: 1.55,
-              color: "#111216",
+              color: "#1F3123",
               maxWidth: "580px",
               margin: "0 0 1rem 0",
             }}
@@ -96,7 +99,7 @@ export default function ProcessHero() {
               fontSize: "0.68rem",
               fontWeight: 700,
               letterSpacing: "0.16em",
-              color: "#646A76",
+              color: "#4A5B4D",
               textTransform: "uppercase",
               marginBottom: "2.5rem",
             }}
@@ -108,9 +111,7 @@ export default function ProcessHero() {
           <div>
             <MagneticButton
               primary
-              onClick={() => {
-                window.location.href = "mailto:hello@newstars.studio";
-              }}
+              onClick={() => navigate("/contact")}
               icon={<span>→</span>}
             >
               START A PROJECT

@@ -1,4 +1,4 @@
-﻿import { useMemo, useRef, useState, useEffect } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
@@ -18,11 +18,11 @@ const STAGE_VISUAL_LABELS = [
 ];
 
 const TECH_NODES = [
-  { name: "WEB", pos: [1.8, 0.7, 0.2], color: "#3B66FF" },
+  { name: "WEB", pos: [1.8, 0.7, 0.2], color: "#BE6C11" },
   { name: "MOBILE", pos: [-1.8, 0.7, 0.3], color: "#6366F1" },
-  { name: "AI", pos: [1.4, -1.2, 0.6], color: "#8B5CF6" },
-  { name: "API", pos: [-1.4, -1.2, -0.5], color: "#3B66FF" },
-  { name: "DATABASE", pos: [0, 1.9, -0.4], color: "#8B5CF6" },
+  { name: "AI", pos: [1.4, -1.2, 0.6], color: "#9E7B4F" },
+  { name: "API", pos: [-1.4, -1.2, -0.5], color: "#BE6C11" },
+  { name: "DATABASE", pos: [0, 1.9, -0.4], color: "#9E7B4F" },
   { name: "CLOUD", pos: [0, -1.9, 0.4], color: "#6366F1" },
 ];
 
@@ -120,8 +120,8 @@ function EvolvingStarScene({
       <mesh ref={starCoreRef}>
         <sphereGeometry args={[0.7, 32, 32]} />
         <meshStandardMaterial
-          color="#FFFFFF"
-          emissive="#3B66FF"
+          color="#FBF7EF"
+          emissive="#BE6C11"
           emissiveIntensity={0.85}
           roughness={0.2}
           metalness={0.8}
@@ -132,7 +132,7 @@ function EvolvingStarScene({
       <mesh ref={wireShellRef}>
         <icosahedronGeometry args={[0.95, 1]} />
         <meshStandardMaterial
-          color="#3B66FF"
+          color="#BE6C11"
           wireframe
           transparent
           opacity={0.65}
@@ -142,11 +142,11 @@ function EvolvingStarScene({
       {/* Subtle Orbital Paths */}
       <mesh ref={orbit1Ref} rotation={[0.4, 0.2, 0]}>
         <torusGeometry args={[1.6, 0.012, 16, 100]} />
-        <meshBasicMaterial color="#3B66FF" transparent opacity={0.35} />
+        <meshBasicMaterial color="#BE6C11" transparent opacity={0.35} />
       </mesh>
       <mesh ref={orbit2Ref} rotation={[-0.5, 0.6, 0.3]}>
         <torusGeometry args={[2.2, 0.01, 16, 100]} />
-        <meshBasicMaterial color="#8B5CF6" transparent opacity={0.25} />
+        <meshBasicMaterial color="#9E7B4F" transparent opacity={0.25} />
       </mesh>
 
       {/* STAGE 01: DISCOVER — Small particles gathering around the star */}
@@ -155,7 +155,7 @@ function EvolvingStarScene({
           {gatherParticles.map((pt, i) => (
             <mesh key={i} position={pt}>
               <sphereGeometry args={[0.035, 8, 8]} />
-              <meshBasicMaterial color="#3B66FF" transparent opacity={0.6} />
+              <meshBasicMaterial color="#BE6C11" transparent opacity={0.6} />
             </mesh>
           ))}
         </group>
@@ -172,13 +172,13 @@ function EvolvingStarScene({
                   object={
                     new THREE.Line(
                       lineGeo,
-                      new THREE.LineBasicMaterial({ color: "#8B5CF6", transparent: true, opacity: 0.5 })
+                      new THREE.LineBasicMaterial({ color: "#9E7B4F", transparent: true, opacity: 0.5 })
                     )
                   }
                 />
                 <mesh position={pt}>
                   <sphereGeometry args={[0.08, 12, 12]} />
-                  <meshStandardMaterial color="#FFFFFF" emissive="#8B5CF6" emissiveIntensity={0.6} />
+                  <meshStandardMaterial color="#FBF7EF" emissive="#9E7B4F" emissiveIntensity={0.6} />
                 </mesh>
               </group>
             );
@@ -191,15 +191,15 @@ function EvolvingStarScene({
         <group>
           <mesh position={[1.1, 0.3, 0.5]} rotation={[0.2, -0.4, 0.1]}>
             <planeGeometry args={[1.2, 0.8]} />
-            <meshStandardMaterial color="#FFFFFF" transparent opacity={0.8} side={THREE.DoubleSide} roughness={0.1} />
+            <meshStandardMaterial color="#FBF7EF" transparent opacity={0.8} side={THREE.DoubleSide} roughness={0.1} />
           </mesh>
           <mesh position={[-1.1, -0.3, 0.4]} rotation={[-0.1, 0.5, -0.1]}>
             <planeGeometry args={[1.1, 0.7]} />
-            <meshStandardMaterial color="#F7F8FA" transparent opacity={0.75} side={THREE.DoubleSide} roughness={0.1} />
+            <meshStandardMaterial color="#F6EFE2" transparent opacity={0.75} side={THREE.DoubleSide} roughness={0.1} />
           </mesh>
           <mesh position={[0, -0.9, -0.5]} rotation={[-0.3, 0, 0.2]}>
             <planeGeometry args={[1.3, 0.75]} />
-            <meshStandardMaterial color="#FFFFFF" transparent opacity={0.7} side={THREE.DoubleSide} roughness={0.1} />
+            <meshStandardMaterial color="#FBF7EF" transparent opacity={0.7} side={THREE.DoubleSide} roughness={0.1} />
           </mesh>
         </group>
       )}
@@ -223,7 +223,7 @@ function EvolvingStarScene({
                 />
                 <mesh position={pos}>
                   <sphereGeometry args={[0.13, 16, 16]} />
-                  <meshStandardMaterial color="#FFFFFF" emissive={node.color} emissiveIntensity={0.8} />
+                  <meshStandardMaterial color="#FBF7EF" emissive={node.color} emissiveIntensity={0.8} />
                 </mesh>
               </group>
             );
@@ -236,12 +236,12 @@ function EvolvingStarScene({
         <group>
           <mesh ref={scanRingRef} rotation={[Math.PI / 2, 0, 0]}>
             <ringGeometry args={[0.2, 1.8, 32]} />
-            <meshBasicMaterial color="#3B66FF" transparent opacity={0.45} side={THREE.DoubleSide} />
+            <meshBasicMaterial color="#BE6C11" transparent opacity={0.45} side={THREE.DoubleSide} />
           </mesh>
           {/* Wireframe diagnostic boundary box */}
           <mesh>
             <boxGeometry args={[1.7, 1.7, 1.7]} />
-            <meshBasicMaterial color="#3B66FF" wireframe transparent opacity={0.2} />
+            <meshBasicMaterial color="#BE6C11" wireframe transparent opacity={0.2} />
           </mesh>
         </group>
       )}
@@ -251,12 +251,12 @@ function EvolvingStarScene({
         <group>
           <mesh rotation={[0.2, 0.3, 0]}>
             <torusGeometry args={[2.8, 0.02, 16, 100]} />
-            <meshBasicMaterial color="#3B66FF" transparent opacity={0.65} />
+            <meshBasicMaterial color="#BE6C11" transparent opacity={0.65} />
           </mesh>
           {/* Bright traveling launch beacon */}
           <mesh ref={launchBeaconRef}>
             <sphereGeometry args={[0.15, 16, 16]} />
-            <meshStandardMaterial color="#FFFFFF" emissive="#3B66FF" emissiveIntensity={1.2} />
+            <meshStandardMaterial color="#FBF7EF" emissive="#BE6C11" emissiveIntensity={1.2} />
           </mesh>
         </group>
       )}
@@ -272,15 +272,15 @@ function EvolvingStarScene({
                   object={
                     new THREE.Line(
                       lineGeo,
-                      new THREE.LineBasicMaterial({ color: idx % 2 === 0 ? "#3B66FF" : "#8B5CF6", transparent: true, opacity: 0.45 })
+                      new THREE.LineBasicMaterial({ color: idx % 2 === 0 ? "#BE6C11" : "#9E7B4F", transparent: true, opacity: 0.45 })
                     )
                   }
                 />
                 <mesh position={pos}>
                   <sphereGeometry args={[0.11, 14, 14]} />
                   <meshStandardMaterial
-                    color="#FFFFFF"
-                    emissive={idx % 2 === 0 ? "#3B66FF" : "#8B5CF6"}
+                    color="#FBF7EF"
+                    emissive={idx % 2 === 0 ? "#BE6C11" : "#9E7B4F"}
                     emissiveIntensity={0.7}
                   />
                 </mesh>
@@ -309,21 +309,21 @@ export function ProcessSceneFallback({ activeStageIndex }: { activeStageIndex: n
       }}
     >
       <svg width="220" height="220" viewBox="0 0 220 220" style={{ overflow: "visible" }}>
-        <circle cx="110" cy="110" r="85" fill="none" stroke="#E5E7EB" strokeWidth="1" strokeDasharray="3 3" />
-        <circle cx="110" cy="110" r="55" fill="none" stroke="#3B66FF" strokeWidth="1" opacity="0.35" />
+        <circle cx="110" cy="110" r="85" fill="none" stroke="#DECDB0" strokeWidth="1" strokeDasharray="3 3" />
+        <circle cx="110" cy="110" r="55" fill="none" stroke="#BE6C11" strokeWidth="1" opacity="0.35" />
         {/* Core Star */}
-        <circle cx="110" cy="110" r="30" fill="#3B66FF" opacity="0.12" />
-        <circle cx="110" cy="110" r="16" fill="#3B66FF" />
+        <circle cx="110" cy="110" r="30" fill="#BE6C11" opacity="0.12" />
+        <circle cx="110" cy="110" r="16" fill="#BE6C11" />
         {/* Satellite Points */}
-        <circle cx="110" cy="25" r="4.5" fill="#3B66FF" />
-        <circle cx="170" cy="160" r="4.5" fill="#8B5CF6" />
-        <circle cx="50" cy="160" r="4.5" fill="#3B66FF" />
+        <circle cx="110" cy="25" r="4.5" fill="#BE6C11" />
+        <circle cx="170" cy="160" r="4.5" fill="#9E7B4F" />
+        <circle cx="50" cy="160" r="4.5" fill="#BE6C11" />
       </svg>
       <div style={{ marginTop: "1rem", textAlign: "center" }}>
-        <div style={{ fontSize: "0.55rem", fontWeight: 800, letterSpacing: "0.2em", color: "#3B66FF" }}>
+        <div style={{ fontSize: "0.55rem", fontWeight: 800, letterSpacing: "0.2em", color: "#BE6C11" }}>
           STAGE 0{activeStageIndex + 1}
         </div>
-        <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "#646A76", marginTop: "0.25rem" }}>
+        <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "#4A5B4D", marginTop: "0.25rem" }}>
           {label}
         </div>
       </div>
@@ -332,18 +332,16 @@ export function ProcessSceneFallback({ activeStageIndex }: { activeStageIndex: n
 }
 
 export default function ProcessScene({ activeStageIndex, reducedMotion = false }: ProcessSceneProps) {
-  const [hasWebGL, setHasWebGL] = useState(true);
-  const currentLabel = STAGE_VISUAL_LABELS[activeStageIndex] || STAGE_VISUAL_LABELS[0];
-
-  useEffect(() => {
+  const [hasWebGL] = useState(() => {
+    if (typeof document === "undefined") return true;
     try {
       const canvas = document.createElement("canvas");
-      const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
-      if (!gl) setHasWebGL(false);
+      return Boolean(canvas.getContext("webgl") || canvas.getContext("experimental-webgl"));
     } catch {
-      setHasWebGL(false);
+      return false;
     }
-  }, []);
+  });
+  const currentLabel = STAGE_VISUAL_LABELS[activeStageIndex] || STAGE_VISUAL_LABELS[0];
 
   return (
     <div
@@ -352,8 +350,8 @@ export default function ProcessScene({ activeStageIndex, reducedMotion = false }
         width: "100%",
         height: "100%",
         minHeight: "440px",
-        background: "radial-gradient(circle at 50% 50%, #FFFFFF 0%, #F8F9FB 100%)",
-        border: "1px solid #E5E7EB",
+        background: "radial-gradient(circle at 50% 50%, #FBF7EF 0%, #F3EAD8 100%)",
+        border: "1px solid #DECDB0",
         borderRadius: "4px",
         overflow: "hidden",
         display: "flex",
@@ -376,13 +374,13 @@ export default function ProcessScene({ activeStageIndex, reducedMotion = false }
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#3B66FF" }} />
+          <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#BE6C11" }} />
           <span
             style={{
               fontSize: "0.52rem",
               fontWeight: 800,
               letterSpacing: "0.22em",
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
             }}
           >
@@ -394,7 +392,7 @@ export default function ProcessScene({ activeStageIndex, reducedMotion = false }
             fontSize: "0.5rem",
             fontWeight: 700,
             letterSpacing: "0.18em",
-            color: "#646A76",
+            color: "#4A5B4D",
             textTransform: "uppercase",
           }}
         >
@@ -412,8 +410,8 @@ export default function ProcessScene({ activeStageIndex, reducedMotion = false }
             gl={{ antialias: true, alpha: true }}
           >
             <ambientLight intensity={1.2} />
-            <pointLight position={[5, 8, 5]} intensity={1.5} color="#3B66FF" />
-            <pointLight position={[-5, -4, -3]} intensity={0.8} color="#8B5CF6" />
+            <pointLight position={[5, 8, 5]} intensity={1.5} color="#BE6C11" />
+            <pointLight position={[-5, -4, -3]} intensity={0.8} color="#9E7B4F" />
             <EvolvingStarScene activeStageIndex={activeStageIndex} reducedMotion={reducedMotion} />
           </Canvas>
         ) : (
@@ -442,7 +440,7 @@ export default function ProcessScene({ activeStageIndex, reducedMotion = false }
             fontSize: "0.5rem",
             fontWeight: 600,
             letterSpacing: "0.14em",
-            color: "#646A76",
+            color: "#4A5B4D",
             textTransform: "uppercase",
           }}
         >
@@ -453,7 +451,7 @@ export default function ProcessScene({ activeStageIndex, reducedMotion = false }
             fontSize: "0.5rem",
             fontWeight: 700,
             letterSpacing: "0.14em",
-            color: "#3B66FF",
+            color: "#BE6C11",
           }}
         >
           [ACTIVE EVOLUTION]

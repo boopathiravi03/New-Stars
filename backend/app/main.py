@@ -1,0 +1,1207 @@
+"""NEWSTARS Autonomous AI Company — FastAPI REST + WebSocket Server."""
+
+from __future__ import annotations
+from contextlib import asynccontextmanager
+from pathlib import Path
+import re
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+import json
+from sqlalchemy.orm import Session
+from .agents_catalog import ROOMS
+from .auth import (
+    create_access_token,
+    decode_token,
+    get_current_user,
+    get_owned_project,
+    hash_password,
+    verify_password,
+)
+from .config import settings
+from .database import SessionLocal, get_db, init_db
+from .events import emit_event, event_hub
+from .models import (
+    AIAgent,
+    AgentExecutionLog,
+    AgentTask,
+    BuildExecution,
+    DeploymentRecord,
+    Feedback,
+    GeneratedArtifact,
+    Meeting,
+    MeetingTranscript,
+    Project,
+    ProjectEvent,
+    ProjectRequirement,
+    ProjectStage,
+    Prototype,
+    PrototypeVersion,
+    ResearchDocument,
+    Screenshot,
+    TestExecution,
+    User,
+    UserDecision,
+)
+from .schemas import (
+    ApproveRequest,
+    AuthResponse,
+    CreateProjectRequest,
+    FeedbackRequest,
+    LifecycleRequest,
+    LoginRequest,
+    MeetingAnswerRequest,
+    PrototypeUpdateRequest,
+    RegisterRequest,
+    SubmitIdeaRequest,
+)
+from .services import orchestrator
+from .services.blackboard import format_blackboard_context, get_agent_blackboard_slice, get_blackboard_packets
+from .services.llm_provider import llm_provider
+from .services.metrics import compute_flow_and_dora_metrics
+from .services.team_engine import (
+    assemble_team_realtime,
+    classify_project_topology,
+    execute_bot_realtime_action,
+    run_realtime_sdlc_script,
+)
+from .bot_scripts import BOT_SCRIPTS, get_bot_script
+from .bot_scripts.relay_chain import (
+    RELAY_STEPS,
+    evaluate_bot_gate,
+    get_recommended_next_from_gates,
+)
+from .bot_scripts.world_context import build_agent_world_context
+
+
+from pydantic import BaseModel, Field
+
+
+class GateActionRequest(BaseModel):
+    action: str = Field(min_length=1, max_length=64)
+    notes: str = Field(default="", max_length=1000)
+
+
+class AgentAppearanceRequest(BaseModel):
+    model_preset: str = Field(default="default", max_length=48)
+    hair_style: str = Field(default="locs_swept", max_length=32)
+    hair_color: str = Field(default="#3B2314", max_length=16)
+    skin_tone: str = Field(default="#C6865A", max_length=16)
+    eye_color: str = Field(default="#3B2A1E", max_length=16)
+    outfit_style: str = Field(default="utility_hoodie", max_length=32)
+    outfit_color: str = Field(default="#2F3542", max_length=16)
+    secondary_color: str = Field(default="#1D4ED8", max_length=16)
+    accent_color: str = Field(default="#F97316", max_length=16)
+    accessory: str = Field(default="smart_glasses", max_length=32)
+    expression: str = Field(default="confident", max_length=24)
+    height_scale: float = Field(default=1.0, ge=0.82, le=1.18)
+    width_scale: float = Field(default=1.0, ge=0.85, le=1.18)
+    glb_url: str = Field(default="", max_length=500)
+
+
+def _load_gate_inputs(db: Session, project: Project) -> dict:
+    reqs_count = db.query(ProjectRequirement).filter(ProjectRequirement.project_id == project.id).count()
+    research_doc = (
+        db.query(ResearchDocument)
+        .filter(ResearchDocument.project_id == project.id)
+        .order_by(ResearchDocument.created_at.desc())
+        .first()
+    )
+    first_meeting = (
+        db.query(Meeting)
+        .filter(Meeting.project_id == project.id, Meeting.meeting_type == "FIRST_MEETING")
+        .order_by(Meeting.created_at.desc())
+        .first()
+    )
+    stages = db.query(ProjectStage).filter(ProjectStage.project_id == project.id).all()
+    stages_map = {s.stage_key: s.status for s in stages}
+    proto = db.query(Prototype).filter(Prototype.project_id == project.id).first()
+    builds_count = db.query(BuildExecution).filter(BuildExecution.project_id == project.id).count()
+    latest_test = (
+        db.query(TestExecution)
+        .filter(TestExecution.project_id == project.id)
+        .order_by(TestExecution.executed_at.desc())
+        .first()
+    )
+    artifacts_count = db.query(GeneratedArtifact).filter(GeneratedArtifact.project_id == project.id).count()
+    uploads_count = db.query(Screenshot).filter(Screenshot.project_id == project.id).count()
+    return {
+        "project": project,
+        "reqs_count": reqs_count,
+        "research_doc": research_doc,
+        "first_meeting": first_meeting,
+        "stages_map": stages_map,
+        "prototype_version": proto.active_version if proto else 0,
+        "builds_count": builds_count,
+        "latest_test": latest_test,
+        "artifacts_count": artifacts_count,
+        "uploads_count": uploads_count,
+    }
+
+
+class AgentChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class TeamActionRequest(BaseModel):
+    hint_text: str = Field(default="", max_length=2000)
+    initiated_by: str = Field(default="ceo", max_length=64)
+
+
+def _sync_team_roster_in_db() -> None:
+    """Idempotently syncs all existing projects to the current 13-person roster
+    (renaming specialists and adding Co-Founder Sarika inside the CEO Cabin)."""
+    from .agents_catalog import AGENTS_CATALOG
+    db = SessionLocal()
+    try:
+        projects = db.query(Project).all()
+        for proj in projects:
+            existing = {
+                a.agent_key: a
+                for a in db.query(AIAgent).filter(AIAgent.project_id == proj.id).all()
+            }
+            for spec in AGENTS_CATALOG:
+                ak = spec["agent_key"]
+                if ak in existing:
+                    ag = existing[ak]
+                    ag.name = spec["name"]
+                    ag.role_title = spec["role_title"]
+                    ag.role_description = spec["role_description"]
+                    # Keep CEO & home-room desk positions aligned with CEO Cabin layout
+                    old_desk = ag.desk_pos or [0, 0, 0]
+                    ag.desk_pos = list(spec["desk_pos"])
+                    if ag.current_room == spec["home_room"] and ag.target_pos == old_desk:
+                        ag.target_pos = list(spec["desk_pos"])
+                else:
+                    db.add(
+                        AIAgent(
+                            project_id=proj.id,
+                            agent_key=ak,
+                            name=spec["name"],
+                            role_title=spec["role_title"],
+                            role_description=spec["role_description"],
+                            accent_color=spec["accent_color"],
+                            home_room=spec["home_room"],
+                            current_room=spec["home_room"],
+                            desk_pos=list(spec["desk_pos"]),
+                            target_pos=list(spec["desk_pos"]),
+                            state="IDLE",
+                            current_task_title="Welcoming founder inside CEO Cabin" if ak == "cofounder" else "",
+                            permissions=list(spec["permissions"]),
+                            progress=0.0,
+                        )
+                    )
+        db.commit()
+    finally:
+        db.close()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    settings.ensure_dirs()
+    init_db()
+    _sync_team_roster_in_db()
+    yield
+
+
+app = FastAPI(title="NEWSTARS Autonomous AI Company API", version="1.0.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def _serialize_project(p: Project) -> dict:
+    return {
+        "id": p.id,
+        "owner_id": p.owner_id,
+        "name": p.name,
+        "tagline": p.tagline,
+        "idea_text": p.idea_text,
+        "reference_url": p.reference_url,
+        "target_platforms": p.target_platforms,
+        "current_stage": p.current_stage,
+        "status": p.status,
+        "health": p.health,
+        "current_version": p.current_version,
+        "provider_used": p.provider_used,
+        "git_commit_sha": p.git_commit_sha,
+        "idea_analysis": p.idea_analysis,
+        "strategy_plan": p.strategy_plan,
+        "created_at": p.created_at,
+        "updated_at": p.updated_at,
+    }
+
+
+def _project_snapshot(db: Session, project: Project) -> dict:
+    agents = db.query(AIAgent).filter(AIAgent.project_id == project.id).all()
+    stages = db.query(ProjectStage).filter(ProjectStage.project_id == project.id).order_by(ProjectStage.order_index).all()
+    tasks = db.query(AgentTask).filter(AgentTask.project_id == project.id).order_by(AgentTask.created_at.desc()).limit(60).all()
+    logs = db.query(AgentExecutionLog).filter(AgentExecutionLog.project_id == project.id).order_by(AgentExecutionLog.created_at.desc()).limit(80).all()
+    reqs = db.query(ProjectRequirement).filter(ProjectRequirement.project_id == project.id).all()
+    research = db.query(ResearchDocument).filter(ResearchDocument.project_id == project.id).order_by(ResearchDocument.created_at.desc()).first()
+    meetings = db.query(Meeting).filter(Meeting.project_id == project.id).order_by(Meeting.created_at.desc()).all()
+    transcripts_by_meeting: dict[str, list[dict]] = {}
+    for m in meetings:
+        rows = db.query(MeetingTranscript).filter(MeetingTranscript.meeting_id == m.id).order_by(MeetingTranscript.created_at).all()
+        transcripts_by_meeting[m.id] = [
+            {"id": r.id, "speaker": r.speaker, "speaker_role": r.speaker_role, "content": r.content, "created_at": r.created_at}
+            for r in rows
+        ]
+    proto = db.query(Prototype).filter(Prototype.project_id == project.id).first()
+    proto_versions = (
+        db.query(PrototypeVersion)
+        .filter(PrototypeVersion.project_id == project.id)
+        .order_by(PrototypeVersion.version_number.desc())
+        .all()
+    )
+    feedback = db.query(Feedback).filter(Feedback.project_id == project.id).order_by(Feedback.created_at.desc()).all()
+    tests = db.query(TestExecution).filter(TestExecution.project_id == project.id).order_by(TestExecution.executed_at.desc()).all()
+    builds = db.query(BuildExecution).filter(BuildExecution.project_id == project.id).order_by(BuildExecution.created_at.desc()).all()
+    artifacts = db.query(GeneratedArtifact).filter(GeneratedArtifact.project_id == project.id).order_by(GeneratedArtifact.created_at.desc()).all()
+    decisions = db.query(UserDecision).filter(UserDecision.project_id == project.id).order_by(UserDecision.created_at.desc()).all()
+    screenshots = db.query(Screenshot).filter(Screenshot.project_id == project.id).order_by(Screenshot.created_at.desc()).all()
+    deployments = db.query(DeploymentRecord).filter(DeploymentRecord.project_id == project.id).order_by(DeploymentRecord.created_at.desc()).all()
+    events = db.query(ProjectEvent).filter(ProjectEvent.project_id == project.id).order_by(ProjectEvent.created_at.desc()).limit(50).all()
+
+    topology = (project.strategy_plan or {}).get("team_topology") or classify_project_topology(
+        project.name, project.idea_text or project.tagline or "", project.target_platforms or ["web"]
+    )
+    bb_packets = get_blackboard_packets(project)
+    flow_metrics = compute_flow_and_dora_metrics(db, project)
+    flow_metrics["llm_routing"] = llm_provider.routing_telemetry()
+    gate_inputs = _load_gate_inputs(db, project)
+    recommended_next = get_recommended_next_from_gates(**gate_inputs)
+    relay_visited = list((project.strategy_plan or {}).get("relay_visited") or [])
+    appearances = dict((project.strategy_plan or {}).get("agent_appearances") or {})
+    return {
+        "project": _serialize_project(project),
+        "rooms": ROOMS,
+        "provider": llm_provider.active_provider(),
+        "team_topology": topology,
+        "metrics": flow_metrics,
+        "blackboard_count": len(bb_packets),
+        "latest_handoffs": bb_packets[-6:],
+        "relay_visited": relay_visited,
+        "recommended_next": recommended_next,
+        "relay_steps": RELAY_STEPS,
+        "agents": [
+            {
+                "id": a.id,
+                "agent_key": a.agent_key,
+                "name": a.name,
+                "role_title": a.role_title,
+                "role_description": a.role_description,
+                "accent_color": a.accent_color,
+                "home_room": a.home_room,
+                "current_room": a.current_room,
+                "desk_pos": a.desk_pos,
+                "target_pos": a.target_pos,
+                "state": a.state,
+                "current_task_title": a.current_task_title,
+                "permissions": a.permissions,
+                "progress": a.progress,
+                "appearance": appearances.get(a.agent_key),
+            }
+            for a in agents
+        ],
+        "stages": [
+            {
+                "order_index": s.order_index,
+                "stage_key": s.stage_key,
+                "title": s.title,
+                "room_key": s.room_key,
+                "status": s.status,
+                "summary": s.summary,
+                "completed_at": s.completed_at,
+            }
+            for s in stages
+        ],
+        "tasks": [
+            {
+                "id": t.id,
+                "agent_key": t.agent_key,
+                "stage": t.stage,
+                "title": t.title,
+                "description": t.description,
+                "status": t.status,
+                "iteration": t.iteration,
+                "created_at": t.created_at,
+                "completed_at": t.completed_at,
+            }
+            for t in tasks
+        ],
+        "logs": [
+            {"id": l.id, "agent_key": l.agent_key, "level": l.level, "message": l.message, "created_at": l.created_at}
+            for l in logs
+        ],
+        "requirements": [
+            {"id": r.id, "category": r.category, "title": r.title, "priority": r.priority, "approved": r.approved}
+            for r in reqs
+        ],
+        "research": (
+            {
+                "id": research.id,
+                "title": research.title,
+                "provider": research.provider,
+                "summary": research.summary,
+                "sections": research.sections,
+                "sources": research.sources,
+                "approved": research.approved,
+            }
+            if research
+            else None
+        ),
+        "meetings": [
+            {
+                "id": m.id,
+                "meeting_type": m.meeting_type,
+                "title": m.title,
+                "status": m.status,
+                "questions": m.questions,
+                "summary": m.summary,
+                "action_items": m.action_items,
+                "transcript": transcripts_by_meeting.get(m.id, []),
+                "created_at": m.created_at,
+            }
+            for m in meetings
+        ],
+        "prototype": (
+            {
+                "id": proto.id,
+                "title": proto.title,
+                "active_version": proto.active_version,
+                "versions": [
+                    {
+                        "id": v.id,
+                        "version_number": v.version_number,
+                        "theme": v.theme,
+                        "changelog": v.changelog,
+                        "screens": v.screens,
+                        "created_at": v.created_at,
+                    }
+                    for v in proto_versions
+                ],
+            }
+            if proto
+            else None
+        ),
+        "feedback": [
+            {
+                "id": f.id,
+                "feedback_type": f.feedback_type,
+                "message": f.message,
+                "target_version": f.target_version,
+                "status": f.status,
+                "created_at": f.created_at,
+            }
+            for f in feedback
+        ],
+        "tests": [
+            {
+                "id": te.id,
+                "version_number": te.version_number,
+                "suite_name": te.suite_name,
+                "status": te.status,
+                "passed_count": te.passed_count,
+                "failed_count": te.failed_count,
+                "checks": te.checks,
+                "evidence_log": te.evidence_log,
+                "executed_at": te.executed_at,
+            }
+            for te in tests
+        ],
+        "builds": [
+            {
+                "id": b.id,
+                "version_number": b.version_number,
+                "status": b.status,
+                "git_commit_sha": b.git_commit_sha,
+                "files_generated": b.files_generated,
+                "log_output": b.log_output,
+                "created_at": b.created_at,
+            }
+            for b in builds
+        ],
+        "artifacts": [
+            {
+                "id": ar.id,
+                "artifact_type": ar.artifact_type,
+                "title": ar.title,
+                "filename": ar.filename,
+                "mime_type": ar.mime_type,
+                "size_bytes": ar.size_bytes,
+                "version_number": ar.version_number,
+                "sha256": ar.sha256,
+                "download_url": f"/api/projects/{project.id}/artifacts/{ar.id}/download",
+            }
+            for ar in artifacts
+        ],
+        "decisions": [
+            {"id": d.id, "decision_type": d.decision_type, "status": d.status, "notes": d.notes, "created_at": d.created_at}
+            for d in decisions
+        ],
+        "screenshots": [
+            {"id": sc.id, "filename": sc.filename, "caption": sc.caption, "created_at": sc.created_at}
+            for sc in screenshots
+        ],
+        "deployments": [
+            {"id": dp.id, "version_number": dp.version_number, "target": dp.target, "status": dp.status, "created_at": dp.created_at}
+            for dp in deployments
+        ],
+        "events": [
+            {"id": ev.id, "event_type": ev.event_type, "agent_key": ev.agent_key, "stage": ev.stage, "message": ev.message, "created_at": ev.created_at}
+            for ev in events
+        ],
+    }
+
+
+# ── HEALTH ──────────────────────────────────────────────────────────────────
+@app.get("/api/health")
+def health():
+    return {
+        "status": "ok",
+        "service": "NEWSTARS Autonomous AI Company",
+        "database": "postgresql" if settings.resolved_database_url.startswith("postgres") else "sqlite",
+        "llm_provider": settings.active_llm_provider,
+    }
+
+
+# ── AUTH ────────────────────────────────────────────────────────────────────
+@app.post("/api/auth/register", response_model=AuthResponse)
+def register(body: RegisterRequest, db: Session = Depends(get_db)):
+    email = body.email.lower().strip()
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=400, detail="Email is already registered")
+    user = User(name=body.name.strip(), email=email, password_hash=hash_password(body.password), role="founder")
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    token = create_access_token(user.id, user.email, user.role)
+    return AuthResponse(access_token=token, user={"id": user.id, "name": user.name, "email": user.email, "role": user.role})
+
+
+@app.post("/api/auth/login", response_model=AuthResponse)
+def login(body: LoginRequest, db: Session = Depends(get_db)):
+    email = body.email.lower().strip()
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not verify_password(body.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    token = create_access_token(user.id, user.email, user.role)
+    return AuthResponse(access_token=token, user={"id": user.id, "name": user.name, "email": user.email, "role": user.role})
+
+
+@app.get("/api/auth/me")
+def me(user: User = Depends(get_current_user)):
+    return {"id": user.id, "name": user.name, "email": user.email, "role": user.role}
+
+
+# ── PROJECTS ────────────────────────────────────────────────────────────────
+@app.get("/api/projects")
+def list_projects(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.query(Project).filter(Project.owner_id == user.id).order_by(Project.updated_at.desc()).all()
+    return {"projects": [_serialize_project(p) for p in rows]}
+
+
+@app.post("/api/projects", status_code=201)
+async def create_project(body: CreateProjectRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = Project(
+        owner_id=user.id,
+        name=body.name.strip(),
+        tagline=body.tagline.strip(),
+        target_platforms=body.target_platforms or ["web"],
+    )
+    db.add(project)
+    db.commit()
+    db.refresh(project)
+    await orchestrator.bootstrap_project(db, project)
+    return _project_snapshot(db, project)
+
+
+@app.get("/api/projects/{project_id}")
+def get_project_detail(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    return _project_snapshot(db, project)
+
+
+# ── WORKFLOW STAGES ─────────────────────────────────────────────────────────
+@app.post("/api/projects/{project_id}/idea")
+async def submit_idea(project_id: str, body: SubmitIdeaRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    if project.status == "PAUSED":
+        raise HTTPException(status_code=409, detail="Project is paused. Resume before running actions.")
+    await orchestrator.run_idea_and_research(db, project, body.idea_text, body.reference_url, body.target_platforms)
+    return _project_snapshot(db, project)
+
+
+@app.post("/api/projects/{project_id}/research/approve")
+async def approve_research(project_id: str, body: ApproveRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    if not body.approved:
+        db.add(UserDecision(project_id=project.id, user_id=user.id, decision_type="RESEARCH_APPROVAL", status="REJECTED", notes=body.notes))
+        db.commit()
+        return _project_snapshot(db, project)
+    await orchestrator.approve_research_and_open_meeting(db, project, body.notes)
+    return _project_snapshot(db, project)
+
+
+@app.post("/api/projects/{project_id}/meetings/{meeting_id}/answers")
+async def submit_meeting_answers(
+    project_id: str,
+    meeting_id: str,
+    body: MeetingAnswerRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    meeting = db.query(Meeting).filter(Meeting.id == meeting_id, Meeting.project_id == project.id).first()
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    await orchestrator.submit_meeting_answers_and_plan(db, project, meeting, body.answers)
+    return _project_snapshot(db, project)
+
+
+@app.post("/api/projects/{project_id}/plan/approve")
+async def approve_plan(project_id: str, body: ApproveRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    await orchestrator.approve_plan_and_create_prototype(db, project, body.notes)
+    return _project_snapshot(db, project)
+
+
+@app.post("/api/projects/{project_id}/prototype/update")
+async def update_prototype(project_id: str, body: PrototypeUpdateRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    await orchestrator.update_prototype_theme(db, project, body.theme, body.change_request)
+    return _project_snapshot(db, project)
+
+
+@app.get("/api/projects/{project_id}/prototype/{version_number}", response_class=HTMLResponse)
+def get_prototype_html(project_id: str, version_number: int, token: str = "", request: Request = None, db: Session = Depends(get_db)):
+    # Allow bearer header OR short query token for sandboxed iframe src
+    raw_token = token
+    if not raw_token and request is not None:
+        auth_h = request.headers.get("authorization", "")
+        if auth_h.lower().startswith("bearer "):
+            raw_token = auth_h[7:].strip()
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Authentication token required")
+    payload = decode_token(raw_token)
+    user = db.query(User).filter(User.id == payload.get("sub")).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    project = get_owned_project(project_id, user, db)
+    pv = (
+        db.query(PrototypeVersion)
+        .filter(PrototypeVersion.project_id == project.id, PrototypeVersion.version_number == version_number)
+        .first()
+    )
+    if not pv:
+        raise HTTPException(status_code=404, detail="Prototype version not found")
+    return HTMLResponse(content=pv.html_content)
+
+
+@app.post("/api/projects/{project_id}/develop")
+async def trigger_development(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    next_ver = max(project.current_version, 0) + 1
+    await orchestrator.run_development_and_testing(db, project, iteration=next_ver)
+    return _project_snapshot(db, project)
+
+
+@app.post("/api/projects/{project_id}/feedback")
+async def submit_feedback(project_id: str, body: FeedbackRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    await orchestrator.process_feedback_iteration(db, project, body.feedback_type, body.message)
+    return _project_snapshot(db, project)
+
+
+@app.post("/api/projects/{project_id}/deliver")
+async def approve_final_delivery(project_id: str, body: ApproveRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    if not body.approved:
+        raise HTTPException(status_code=400, detail="Explicit human approval is required for final release packaging.")
+    await orchestrator.finalize_delivery(db, project, body.notes)
+    return _project_snapshot(db, project)
+
+
+@app.post("/api/projects/{project_id}/lifecycle")
+async def lifecycle_action(project_id: str, body: LifecycleRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    if body.action == "pause":
+        project.status = "PAUSED"
+    elif body.action == "resume":
+        project.status = "ACTIVE"
+    elif body.action == "cancel":
+        project.status = "CANCELLED"
+    elif body.action == "restart":
+        project.status = "ACTIVE"
+        project.current_stage = "IDEA_DISCOVERY"
+        project.current_version = 0
+        for st in db.query(ProjectStage).filter(ProjectStage.project_id == project.id).all():
+            st.status = "ACTIVE" if st.stage_key == "IDEA_DISCOVERY" else "LOCKED"
+    db.commit()
+    await emit_event(db, project.id, f"project.{body.action}", f"Project lifecycle updated to {project.status}.", agent_key="ceo", stage=project.current_stage)
+    return _project_snapshot(db, project)
+
+
+# ── SECURE FILE UPLOAD (DOCUMENTS / SCREENSHOTS) ────────────────────────────
+@app.post("/api/projects/{project_id}/uploads")
+async def upload_project_file(
+    project_id: str,
+    file: UploadFile = File(...),
+    caption: str = Form(""),
+    auto_analyze: bool = False,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    allowed = {".png", ".jpg", ".jpeg", ".webp", ".txt", ".md", ".pdf", ".json"}
+    orig_name = Path(file.filename or "upload.bin").name
+    ext = Path(orig_name).suffix.lower()
+    if ext not in allowed:
+        raise HTTPException(status_code=400, detail=f"File type {ext} not allowed")
+    safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", orig_name)[:120]
+    proj_dir = settings.uploads_dir / project.id
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    data = await file.read()
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File exceeds 5MB limit")
+    dest = proj_dir / safe_name
+    dest.write_bytes(data)
+
+    sc = Screenshot(project_id=project.id, filename=safe_name, stored_path=str(dest), caption=caption[:280])
+    db.add(sc)
+    db.commit()
+    await emit_event(db, project.id, "upload.received", f"Uploaded file '{safe_name}' ({len(data)} bytes).", agent_key="ba", stage=project.current_stage)
+
+    # Auto-extract text briefs (.txt/.md/.json) right into Idea Discovery when uploaded inside bot chat!
+    if auto_analyze and ext in {".txt", ".md", ".json"} and len(data) > 0:
+        extracted = data.decode("utf-8", errors="ignore").strip()
+        if len(extracted) >= 10:
+            brief = extracted[:4000]
+            plan = dict(project.strategy_plan or {})
+            plan["ceo_brief_confirmed"] = True
+            project.strategy_plan = plan
+            db.commit()
+            if project.current_stage == "IDEA_DISCOVERY":
+                await orchestrator.run_idea_and_research(
+                    db, project, brief, project.reference_url or "", project.target_platforms or ["web", "saas"]
+                )
+            else:
+                project.idea_text = brief
+                db.commit()
+    elif auto_analyze and caption.strip() and len(caption.strip()) >= 10 and project.current_stage == "IDEA_DISCOVERY":
+        await orchestrator.run_idea_and_research(
+            db, project, caption.strip(), project.reference_url or "", project.target_platforms or ["web", "saas"]
+        )
+
+    return _project_snapshot(db, project)
+
+
+# ── REAL ARTIFACT DOWNLOADS ─────────────────────────────────────────────────
+@app.get("/api/projects/{project_id}/artifacts/{artifact_id}/download")
+def download_artifact(
+    project_id: str,
+    artifact_id: str,
+    token: str = "",
+    request: Request = None,
+    db: Session = Depends(get_db),
+):
+    raw_token = token
+    if not raw_token and request is not None:
+        auth_h = request.headers.get("authorization", "")
+        if auth_h.lower().startswith("bearer "):
+            raw_token = auth_h[7:].strip()
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Authentication token required")
+    payload = decode_token(raw_token)
+    user = db.query(User).filter(User.id == payload.get("sub")).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    project = get_owned_project(project_id, user, db)
+    art = db.query(GeneratedArtifact).filter(GeneratedArtifact.id == artifact_id, GeneratedArtifact.project_id == project.id).first()
+    if not art:
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    path = Path(art.stored_path).resolve()
+    allowed_root = settings.artifacts_dir.resolve()
+    if allowed_root not in path.parents or not path.exists():
+        raise HTTPException(status_code=404, detail="Artifact file unavailable")
+    return FileResponse(path=path, filename=art.filename, media_type=art.mime_type)
+
+
+# ── BLACKBOARD & DORA/FLOW METRICS ──────────────────────────────────────────
+@app.get("/api/projects/{project_id}/blackboard")
+def get_project_blackboard(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    packets = get_blackboard_packets(project)
+    return {"count": len(packets), "packets": packets}
+
+
+@app.get("/api/projects/{project_id}/metrics")
+def get_project_metrics(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    data = compute_flow_and_dora_metrics(db, project)
+    data["llm_routing"] = llm_provider.routing_telemetry()
+    return data
+
+
+# ── DYNAMIC SDLC TEAM TOPOLOGY & REAL-TIME EXECUTION ────────────────────────
+@app.get("/api/projects/{project_id}/team")
+def get_project_team(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = get_owned_project(project_id, user, db)
+    topology = (project.strategy_plan or {}).get("team_topology") or classify_project_topology(
+        project.name, project.idea_text or project.tagline or "", project.target_platforms or ["web"]
+    )
+    return {"team_topology": topology}
+
+
+@app.post("/api/projects/{project_id}/team/assemble")
+async def assemble_project_team(
+    project_id: str,
+    body: TeamActionRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    await assemble_team_realtime(
+        db,
+        project,
+        hint_text=body.hint_text,
+        triggered_by=body.initiated_by if body.initiated_by in BOT_SCRIPTS else "ceo",
+        emit_ws=True,
+    )
+    return _project_snapshot(db, project)
+
+
+@app.post("/api/projects/{project_id}/team/execute")
+async def execute_project_team_script(
+    project_id: str,
+    body: TeamActionRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    result = await run_realtime_sdlc_script(
+        db,
+        project,
+        hint_text=body.hint_text,
+        initiated_by=body.initiated_by if body.initiated_by in BOT_SCRIPTS else "ceo",
+        step_delay=0.05,
+    )
+    snap = _project_snapshot(db, project)
+    snap["execution"] = result
+    return snap
+
+
+# ── HUMAN-LIKE DIRECT AGENT CHAT & SCRIPTS ──────────────────────────────────
+@app.get("/api/projects/{project_id}/scripts")
+def list_bot_scripts(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    get_owned_project(project_id, user, db)
+    return {"scripts": [s.to_public_dict() for s in BOT_SCRIPTS.values()]}
+
+
+@app.get("/api/projects/{project_id}/agents/{agent_key}/script")
+def get_agent_script(project_id: str, agent_key: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    get_owned_project(project_id, user, db)
+    script = get_bot_script(agent_key)
+    if not script:
+        raise HTTPException(status_code=404, detail="Bot script not found")
+    return script.to_public_dict()
+
+
+@app.patch("/api/projects/{project_id}/agents/{agent_key}/appearance")
+async def update_agent_appearance(
+    project_id: str,
+    agent_key: str,
+    body: AgentAppearanceRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Customize an agent's 3D character appearance without changing its AI identity or role."""
+    project = get_owned_project(project_id, user, db)
+    agent = db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key == agent_key).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    glb = body.glb_url.strip()
+    if glb and not glb.startswith(("https://", "http://", "/")):
+        raise HTTPException(status_code=400, detail="GLB URL must start with https://, http://, or /")
+
+    plan = dict(project.strategy_plan or {})
+    appearances = dict(plan.get("agent_appearances") or {})
+    payload = body.model_dump()
+    payload["glb_url"] = glb
+    appearances[agent_key] = payload
+    plan["agent_appearances"] = appearances
+    project.strategy_plan = plan
+    db.commit()
+
+    await emit_event(
+        db,
+        project.id,
+        "agent.appearance_updated",
+        f"Updated 3D character model for {agent.name}.",
+        agent_key=agent_key,
+        stage=project.current_stage,
+        payload={"preset": body.model_preset},
+    )
+    return {"agent_key": agent_key, "appearance": payload, "snapshot": _project_snapshot(db, project)}
+
+
+@app.get("/api/projects/{project_id}/agents/{agent_key}/chat")
+def get_agent_chat_history(
+    project_id: str,
+    agent_key: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    agent = db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key == agent_key).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    rows = (
+        db.query(AgentExecutionLog)
+        .filter(
+            AgentExecutionLog.project_id == project.id,
+            AgentExecutionLog.agent_key == agent_key,
+            AgentExecutionLog.level.in_(["chat_user", "chat_agent"]),
+        )
+        .order_by(AgentExecutionLog.created_at.asc())
+        .all()
+    )
+    messages = [
+        {
+            "id": r.id,
+            "role": "user" if r.level == "chat_user" else "agent",
+            "speaker": user.name if r.level == "chat_user" else agent.name,
+            "content": r.message,
+            "created_at": r.created_at,
+        }
+        for r in rows
+    ]
+    script = get_bot_script(agent_key)
+    gate = evaluate_bot_gate(agent_key, **_load_gate_inputs(db, project))
+    return {
+        "agent_key": agent_key,
+        "agent_name": agent.name,
+        "provider": llm_provider.active_provider(),
+        "gate": gate,
+        # STRICT GATE: next_person is null until this bot's real work is complete!
+        "next_person": gate["next_person"],
+        "script": script.to_public_dict() if script else None,
+        "messages": messages,
+    }
+
+
+@app.post("/api/projects/{project_id}/agents/{agent_key}/gate-action")
+async def execute_agent_gate_action(
+    project_id: str,
+    agent_key: str,
+    body: GateActionRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Lightweight inline action endpoint executed directly from inside a bot's chat widget."""
+    project = get_owned_project(project_id, user, db)
+    agent = db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key == agent_key).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    action = body.action.strip().lower()
+    plan = dict(project.strategy_plan or {})
+    note_msg = ""
+
+    if action == "confirm_ceo_vision":
+        plan["ceo_brief_confirmed"] = True
+        project.strategy_plan = plan
+        agent.state = "COMPLETED"
+        note_msg = "Vision confirmed by Siva (CEO)."
+    elif action == "confirm_cofounder":
+        plan["cofounder_confirmed"] = True
+        project.strategy_plan = plan
+        agent.state = "COMPLETED"
+        note_msg = "Co-Founder vision aligned with Sarika."
+    elif action == "confirm_schema":
+        plan["db_confirmed"] = True
+        project.strategy_plan = plan
+        agent.state = "COMPLETED"
+        note_msg = "Database schema confirmed by Prajith."
+    elif action == "approve_prototype":
+        plan["prototype_approved"] = True
+        project.strategy_plan = plan
+        agent.state = "COMPLETED"
+        note_msg = "Prototype approved with Samiksha — ready to build."
+    elif action == "approve_security":
+        plan["security_approved"] = True
+        project.strategy_plan = plan
+        agent.state = "COMPLETED"
+        note_msg = "Security audit signed off by Kavin Kumar."
+    elif action == "run_qa":
+        from .services.workspace_builder import run_real_qa_and_security
+        qa_result = run_real_qa_and_security(project.id)
+        te = TestExecution(
+            project_id=project.id,
+            version_number=max(project.current_version, 1),
+            suite_name=f"Inline QA Check v{max(project.current_version, 1)}",
+            status=qa_result["status"],
+            passed_count=qa_result["passed_count"],
+            failed_count=qa_result["failed_count"],
+            checks=qa_result["checks"],
+            evidence_log=qa_result["evidence_log"],
+        )
+        db.add(te)
+        agent.state = "COMPLETED" if qa_result["status"] == "PASSED" else "FAILED"
+        note_msg = f"QA checks {qa_result['status']} ({qa_result['passed_count']} passed / {qa_result['failed_count']} failed)."
+    else:
+        raise HTTPException(status_code=400, detail=f"Unsupported gate action: {action}")
+
+    db.add(AgentExecutionLog(project_id=project.id, agent_key=agent_key, level="chat_agent", message=f"**Completed:** {note_msg}"))
+    db.commit()
+
+    await emit_event(db, project.id, "agent.completed", note_msg, agent_key=agent_key, stage=project.current_stage, payload={"gate_action": action})
+    gate = evaluate_bot_gate(agent_key, **_load_gate_inputs(db, project))
+    return {"snapshot": _project_snapshot(db, project), "gate": gate, "message": note_msg}
+
+
+@app.post("/api/projects/{project_id}/agents/{agent_key}/chat")
+async def chat_with_agent(
+    project_id: str,
+    agent_key: str,
+    body: AgentChatRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    agent = db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key == agent_key).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    user_msg = body.message.strip()
+    user_log = AgentExecutionLog(
+        project_id=project.id,
+        agent_key=agent_key,
+        level="chat_user",
+        message=user_msg,
+    )
+    db.add(user_log)
+    db.commit()
+    db.refresh(user_log)
+
+    prior = (
+        db.query(AgentExecutionLog)
+        .filter(
+            AgentExecutionLog.project_id == project.id,
+            AgentExecutionLog.agent_key == agent_key,
+            AgentExecutionLog.level.in_(["chat_user", "chat_agent"]),
+        )
+        .order_by(AgentExecutionLog.created_at.asc())
+        .all()
+    )
+    # Exclude the current user_msg just committed above so history holds ONLY prior turns
+    history = [
+        {"role": "user" if r.level == "chat_user" else "agent", "content": r.message}
+        for r in prior[-13:-1]
+    ]
+
+    latest_test = (
+        db.query(TestExecution)
+        .filter(TestExecution.project_id == project.id)
+        .order_by(TestExecution.executed_at.desc())
+        .first()
+    )
+    # Check prerequisite flow gate BEFORE executing real-time actions so out-of-order visits never mutate state!
+    gate = evaluate_bot_gate(agent_key, **_load_gate_inputs(db, project))
+    if gate.get("is_blocked"):
+        executed_action = None
+    else:
+        executed_action = await execute_bot_realtime_action(db, project, agent, user_msg)
+
+    all_agents = db.query(AIAgent).filter(AIAgent.project_id == project.id).all()
+    all_stages = (
+        db.query(ProjectStage)
+        .filter(ProjectStage.project_id == project.id)
+        .order_by(ProjectStage.order_index.asc())
+        .all()
+    )
+    builds_count = db.query(BuildExecution).filter(BuildExecution.project_id == project.id).count()
+    artifacts_count = db.query(GeneratedArtifact).filter(GeneratedArtifact.project_id == project.id).count()
+    proto = db.query(Prototype).filter(Prototype.project_id == project.id).first()
+    research_doc = (
+        db.query(ResearchDocument)
+        .filter(ResearchDocument.project_id == project.id)
+        .order_by(ResearchDocument.created_at.desc())
+        .first()
+    )
+    topology = (project.strategy_plan or {}).get("team_topology") or classify_project_topology(
+        project.name, project.idea_text or project.tagline or "", project.target_platforms or ["web"]
+    )
+    bb_ctx = format_blackboard_context(get_agent_blackboard_slice(project, agent_key))
+    world_ctx = build_agent_world_context(
+        agent=agent,
+        all_agents=all_agents,
+        stages=all_stages,
+        project=project,
+        topology=topology,
+        latest_test=latest_test,
+        builds_count=builds_count,
+        artifacts_count=artifacts_count,
+        prototype_version=proto.active_version if proto else 0,
+        research_summary=research_doc.summary if research_doc else "",
+        blackboard_summary=bb_ctx,
+    )
+
+    gate = evaluate_bot_gate(agent_key, **_load_gate_inputs(db, project))
+    next_person = gate["next_person"]  # STRICT: None until is_done == True!
+
+    # Record founder's guided relay visit only once that bot's step is genuinely completed
+    plan = dict(project.strategy_plan or {})
+    visited = list(plan.get("relay_visited") or [])
+    if gate["is_done"] and agent_key not in visited:
+        visited.append(agent_key)
+        plan["relay_visited"] = visited
+        project.strategy_plan = plan
+        db.commit()
+
+    reply_text, suggestions, provider_used = await llm_provider.chat_with_agent(
+        agent_key=agent.agent_key,
+        agent_name=agent.name,
+        role_title=agent.role_title,
+        role_description=agent.role_description,
+        project_name=project.name,
+        project_stage=project.current_stage,
+        idea_text=project.idea_text,
+        idea_analysis=project.idea_analysis or {},
+        current_version=project.current_version,
+        user_message=user_msg,
+        history=history,
+        latest_test_status=latest_test.status if latest_test else "",
+        blackboard_context=bb_ctx,
+        world_context=world_ctx,
+        next_person=next_person,
+        gate_info=gate,
+    )
+
+    if executed_action and executed_action.get("type") in {"sdlc_script_executed", "team_assembled", "handoff", "task_created"}:
+        reply_text = f"{reply_text}\n\n**Executed live:** {executed_action['summary']}"
+
+    agent_log = AgentExecutionLog(
+        project_id=project.id,
+        agent_key=agent_key,
+        level="chat_agent",
+        message=reply_text,
+    )
+    db.add(agent_log)
+    # Mark agent as collaborating so the 3D character visibly gestures while talking
+    if agent.state == "IDLE":
+        agent.state = "COLLABORATING"
+    db.commit()
+    db.refresh(agent_log)
+
+    await emit_event(
+        db,
+        project.id,
+        "agent.progress",
+        f"{agent.name} replied to {user.name}.",
+        agent_key=agent_key,
+        stage=project.current_stage,
+        payload={"chat": True, "action": executed_action["type"] if executed_action else None},
+    )
+
+    topology = (project.strategy_plan or {}).get("team_topology") or classify_project_topology(
+        project.name, project.idea_text or project.tagline or "", project.target_platforms or ["web"]
+    )
+
+    return {
+        "agent_key": agent_key,
+        "agent_name": agent.name,
+        "provider": provider_used,
+        "suggestions": suggestions,
+        "executed_action": executed_action,
+        "team_topology": topology,
+        "gate": gate,
+        "next_person": next_person,
+        "relay_visited": visited,
+        "reply": {
+            "id": agent_log.id,
+            "role": "agent",
+            "speaker": agent.name,
+            "content": agent_log.message,
+            "created_at": agent_log.created_at,
+        },
+        "user_message": {
+            "id": user_log.id,
+            "role": "user",
+            "speaker": user.name,
+            "content": user_log.message,
+            "created_at": user_log.created_at,
+        },
+    }
+
+
+@app.post("/api/projects/{project_id}/agents/{agent_key}/chat/stream")
+async def stream_chat_with_agent(
+    project_id: str,
+    agent_key: str,
+    body: AgentChatRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """SSE streaming endpoint for responsive token-by-token bot chat replies."""
+    result = await chat_with_agent(project_id, agent_key, body, user, db)
+    reply_text = result["reply"]["content"]
+
+    async def event_gen():
+        async for chunk in llm_provider.stream_text_chunks(reply_text, chunk_words=3):
+            yield f"data: {json.dumps({'type': 'chunk', 'text': chunk})}\n\n"
+        # Convert datetime objects cleanly via default=str
+        yield f"data: {json.dumps({'type': 'done', 'payload': result}, default=str)}\n\n"
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+# ── REAL-TIME WEBSOCKET ─────────────────────────────────────────────────────
+@app.websocket("/ws/projects/{project_id}")
+async def project_ws(websocket: WebSocket, project_id: str, token: str = ""):
+    db = SessionLocal()
+    try:
+        if not token:
+            await websocket.close(code=4401)
+            return
+        try:
+            payload = decode_token(token)
+        except HTTPException:
+            await websocket.close(code=4401)
+            return
+        user = db.query(User).filter(User.id == payload.get("sub")).first()
+        project = db.query(Project).filter(Project.id == project_id).first()
+        if not user or not project or (project.owner_id != user.id and user.role != "admin"):
+            await websocket.close(code=4403)
+            return
+    finally:
+        db.close()
+
+    await event_hub.connect(project_id, websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        event_hub.disconnect(project_id, websocket)

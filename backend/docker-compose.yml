@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: newstars
+      POSTGRES_PASSWORD: newstars_dev_password
+      POSTGRES_DB: newstars
+    ports:
+      - "5432:5432"
+    volumes:
+      - newstars_pg:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  backend:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://newstars:newstars_dev_password@db:5432/newstars
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - ./workspaces:/app/workspaces
+      - ./uploads:/app/uploads
+      - ./artifacts:/app/artifacts
+
+volumes:
+  newstars_pg:

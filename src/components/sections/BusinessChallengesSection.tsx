@@ -1,8 +1,10 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { CHALLENGES_DATA } from "../../data/challengesData";
+import { useRouter } from "../../router";
 
 export default function BusinessChallengesSection() {
+  const { navigate } = useRouter();
   const [selectedId, setSelectedId] = useState(CHALLENGES_DATA[0].id);
   const activeChallenge = CHALLENGES_DATA.find((c) => c.id === selectedId) || CHALLENGES_DATA[0];
 
@@ -10,10 +12,10 @@ export default function BusinessChallengesSection() {
     <section
       id="challenges"
       style={{
-        background: "#F7F8FA",
+        background: "#F6EFE2",
         padding: "clamp(6rem, 12vh, 10rem) clamp(1.5rem, 5vw, 5.5rem)",
         position: "relative",
-        borderTop: "1px solid #E4E7EC",
+        borderTop: "1px solid #DECDB0",
       }}
       aria-label="What are you trying to solve?"
     >
@@ -26,7 +28,7 @@ export default function BusinessChallengesSection() {
               fontWeight: 700,
               letterSpacing: "0.24em",
               textTransform: "uppercase",
-              color: "#3B66FF",
+              color: "#BE6C11",
               marginBottom: "1.2rem",
               display: "flex",
               alignItems: "center",
@@ -39,7 +41,7 @@ export default function BusinessChallengesSection() {
                 display: "inline-block",
                 width: "20px",
                 height: "1px",
-                background: "#3B66FF",
+                background: "#BE6C11",
               }}
             />
             What Are You Trying To Solve?
@@ -51,7 +53,7 @@ export default function BusinessChallengesSection() {
               fontWeight: 900,
               letterSpacing: "-0.035em",
               lineHeight: 0.93,
-              color: "#111216",
+              color: "#1F3123",
               textTransform: "uppercase",
               margin: "0 0 clamp(1rem, 2.5vh, 1.5rem)",
             }}
@@ -64,7 +66,7 @@ export default function BusinessChallengesSection() {
             style={{
               fontSize: "clamp(0.95rem, 1.35vw, 1.15rem)",
               lineHeight: 1.65,
-              color: "#5F6470",
+              color: "#445648",
               maxWidth: "520px",
               margin: 0,
             }}
@@ -107,24 +109,24 @@ export default function BusinessChallengesSection() {
                     alignItems: "center",
                     justifyContent: "space-between",
                     padding: "clamp(1rem, 2vh, 1.35rem) 1.25rem",
-                    background: isSelected ? "#FFFFFF" : "transparent",
-                    border: isSelected ? "1px solid #111216" : "1px solid #E4E7EC",
+                    background: isSelected ? "#FBF7EF" : "transparent",
+                    border: isSelected ? "1px solid #1F3123" : "1px solid #DECDB0",
                     borderRadius: "4px",
                     cursor: "pointer",
                     textAlign: "left",
                     transition: "all 0.25s ease",
-                    boxShadow: isSelected ? "0 4px 16px rgba(17, 18, 22, 0.05)" : "none",
+                    boxShadow: isSelected ? "0 4px 16px rgba(31, 49, 35, 0.05)" : "none",
                   }}
                   onMouseEnter={(e) => {
                     if (!isSelected) {
-                      e.currentTarget.style.background = "#FFFFFF";
-                      e.currentTarget.style.borderColor = "#D0D5DD";
+                      e.currentTarget.style.background = "#FBF7EF";
+                      e.currentTarget.style.borderColor = "#CFAC7F";
                     }
                   }}
                   onMouseLeave={(e) => {
                     if (!isSelected) {
                       e.currentTarget.style.background = "transparent";
-                      e.currentTarget.style.borderColor = "#E4E7EC";
+                      e.currentTarget.style.borderColor = "#DECDB0";
                     }
                   }}
                 >
@@ -133,7 +135,7 @@ export default function BusinessChallengesSection() {
                       style={{
                         fontSize: "0.62rem",
                         fontWeight: 700,
-                        color: isSelected ? "#3B66FF" : "#8A909B",
+                        color: isSelected ? "#BE6C11" : "#6B7465",
                         fontVariantNumeric: "tabular-nums",
                       }}
                     >
@@ -143,7 +145,7 @@ export default function BusinessChallengesSection() {
                       style={{
                         fontSize: "clamp(0.85rem, 1.1vw, 0.98rem)",
                         fontWeight: isSelected ? 800 : 600,
-                        color: isSelected ? "#111216" : "#5F6470",
+                        color: isSelected ? "#1F3123" : "#445648",
                         transition: "color 0.2s ease",
                       }}
                     >
@@ -153,7 +155,7 @@ export default function BusinessChallengesSection() {
 
                   <span
                     style={{
-                      color: isSelected ? "#3B66FF" : "#CBD5E1",
+                      color: isSelected ? "#BE6C11" : "#CBD5E1",
                       transform: isSelected ? "translateX(2px)" : "translateX(0)",
                       transition: "all 0.2s ease",
                     }}
@@ -168,24 +170,24 @@ export default function BusinessChallengesSection() {
           {/* Right: Approach & Solution Consultation Response */}
           <div
             style={{
-              background: "#FFFFFF",
-              border: "1px solid #E4E7EC",
+              background: "#FBF7EF",
+              border: "1px solid #DECDB0",
               borderRadius: "6px",
               padding: "clamp(2rem, 4vw, 3rem)",
-              boxShadow: "0 8px 30px rgba(17, 18, 22, 0.04)",
+              boxShadow: "0 8px 30px rgba(31, 49, 35, 0.04)",
               position: "relative",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "1.2rem", borderBottom: "1px solid #EEF0F4", paddingBottom: "0.85rem" }}>
-              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.16em", color: "#3B66FF", textTransform: "uppercase" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "1.2rem", borderBottom: "1px solid #E7DBC5", paddingBottom: "0.85rem" }}>
+              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.16em", color: "#BE6C11", textTransform: "uppercase" }}>
                 New Stars Strategic Approach
               </span>
-              <span style={{ fontSize: "0.62rem", fontWeight: 700, color: "#111216", background: "#F7F8FA", padding: "2px 8px", borderRadius: "2px", border: "1px solid #E4E7EC" }}>
+              <span style={{ fontSize: "0.62rem", fontWeight: 700, color: "#1F3123", background: "#F6EFE2", padding: "2px 8px", borderRadius: "2px", border: "1px solid #DECDB0" }}>
                 Est. {activeChallenge.timeline}
               </span>
             </div>
 
-            <p style={{ fontSize: "0.72rem", fontWeight: 700, color: "#8A909B", textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 0.5rem" }}>
+            <p style={{ fontSize: "0.72rem", fontWeight: 700, color: "#6B7465", textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 0.5rem" }}>
               Selected Challenge
             </p>
 
@@ -194,20 +196,20 @@ export default function BusinessChallengesSection() {
                 fontSize: "clamp(1.3rem, 2.2vw, 1.85rem)",
                 fontWeight: 900,
                 letterSpacing: "-0.02em",
-                color: "#111216",
+                color: "#1F3123",
                 margin: "0 0 1rem",
               }}
             >
               &ldquo;{activeChallenge.problem}&rdquo;
             </h3>
 
-            <p style={{ fontSize: "0.95rem", lineHeight: 1.65, color: "#5F6470", margin: "0 0 2rem" }}>
+            <p style={{ fontSize: "0.95rem", lineHeight: 1.65, color: "#445648", margin: "0 0 2rem" }}>
               {activeChallenge.diagnosis}
             </p>
 
             {/* Approach Flow Sequence */}
-            <div style={{ background: "#F7F8FA", border: "1px solid #E4E7EC", borderRadius: "4px", padding: "1.25rem", marginBottom: "2rem" }}>
-              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", color: "#8A909B", textTransform: "uppercase", display: "block", marginBottom: "0.85rem" }}>
+            <div style={{ background: "#F6EFE2", border: "1px solid #DECDB0", borderRadius: "4px", padding: "1.25rem", marginBottom: "2rem" }}>
+              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", color: "#6B7465", textTransform: "uppercase", display: "block", marginBottom: "0.85rem" }}>
                 Execution Methodology
               </span>
 
@@ -219,9 +221,9 @@ export default function BusinessChallengesSection() {
                         fontSize: "0.65rem",
                         fontWeight: 800,
                         letterSpacing: "0.08em",
-                        color: idx === activeChallenge.approach.length - 1 ? "#3B66FF" : "#111216",
-                        background: "#FFFFFF",
-                        border: idx === activeChallenge.approach.length - 1 ? "1px solid #3B66FF" : "1px solid #E4E7EC",
+                        color: idx === activeChallenge.approach.length - 1 ? "#BE6C11" : "#1F3123",
+                        background: "#FBF7EF",
+                        border: idx === activeChallenge.approach.length - 1 ? "1px solid #BE6C11" : "1px solid #DECDB0",
                         padding: "4px 8px",
                         borderRadius: "2px",
                       }}
@@ -229,7 +231,7 @@ export default function BusinessChallengesSection() {
                       {step}
                     </span>
                     {idx < activeChallenge.approach.length - 1 && (
-                      <span style={{ color: "#8A909B", fontSize: "0.75rem" }}>→</span>
+                      <span style={{ color: "#6B7465", fontSize: "0.75rem" }}>→</span>
                     )}
                   </div>
                 ))}
@@ -238,13 +240,13 @@ export default function BusinessChallengesSection() {
 
             {/* Deliverables */}
             <div style={{ marginBottom: "2.5rem" }}>
-              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", color: "#8A909B", textTransform: "uppercase", display: "block", marginBottom: "0.75rem" }}>
+              <span style={{ fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.14em", color: "#6B7465", textTransform: "uppercase", display: "block", marginBottom: "0.75rem" }}>
                 Key Engineering Deliverables
               </span>
               <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.6rem" }}>
                 {activeChallenge.deliverables.map((item) => (
-                  <li key={item} style={{ display: "flex", alignItems: "center", gap: "0.6rem", fontSize: "0.88rem", fontWeight: 600, color: "#111216" }}>
-                    <CheckCircle2 size={15} color="#3B66FF" strokeWidth={2.4} />
+                  <li key={item} style={{ display: "flex", alignItems: "center", gap: "0.6rem", fontSize: "0.88rem", fontWeight: 600, color: "#1F3123" }}>
+                    <CheckCircle2 size={15} color="#BE6C11" strokeWidth={2.4} />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -253,16 +255,14 @@ export default function BusinessChallengesSection() {
 
             {/* CTA Button */}
             <button
-              onClick={() => {
-                window.location.href = "mailto:hello@newstars.studio";
-              }}
+              onClick={() => navigate("/contact")}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "0.6rem",
                 padding: "0.85rem 1.85rem",
-                background: "#111216",
-                color: "#FFFFFF",
+                background: "#1F3123",
+                color: "#FBF7EF",
                 fontSize: "0.65rem",
                 fontWeight: 700,
                 letterSpacing: "0.16em",
@@ -273,11 +273,11 @@ export default function BusinessChallengesSection() {
                 transition: "background 0.2s ease, transform 0.2s ease",
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = "#3B66FF";
+                e.currentTarget.style.background = "#BE6C11";
                 e.currentTarget.style.transform = "translateX(2px)";
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = "#111216";
+                e.currentTarget.style.background = "#1F3123";
                 e.currentTarget.style.transform = "translateX(0)";
               }}
             >
@@ -290,7 +290,7 @@ export default function BusinessChallengesSection() {
       <style>{`
         @media (min-width: 960px) {
           .challenges-grid {
-            grid-template-columns: 45% 55% !important;
+            grid-template-columns: minmax(0, 0.45fr) minmax(0, 0.55fr) !important;
           }
         }
       `}</style>
