@@ -1,9 +1,14 @@
+import os
 from pathlib import Path
 import secrets
+import tempfile
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+IS_VERCEL = bool(os.environ.get("VERCEL"))
+# Vercel serverless deployments have a read-only bundle directory; use /tmp for ephemeral runtime files.
+RUNTIME_DIR = Path(tempfile.gettempdir()) / "newstars" if IS_VERCEL else BASE_DIR
 
 
 class Settings(BaseSettings):
@@ -36,24 +41,28 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
 
-    workspaces_dir: Path = BASE_DIR / "workspaces"
-    uploads_dir: Path = BASE_DIR / "uploads"
-    artifacts_dir: Path = BASE_DIR / "artifacts"
-    sqlite_path: Path = BASE_DIR / "newstars.db"
+    workspaces_dir: Path = RUNTIME_DIR / "workspaces"
+    uploads_dir: Path = RUNTIME_DIR / "uploads"
+    artifacts_dir: Path = RUNTIME_DIR / "artifacts"
+    sqlite_path: Path = RUNTIME_DIR / "newstars.db"
 
     @property
     def resolved_database_url(self) -> str:
-        if self.database_url.strip():
-            return self.database_url.strip()
+        url = self.database_url.strip()
+        if url:
+            if url.startswith("postgres://"):
+                return url.replace("postgres://", "postgresql://", 1)
+            return url
         return f"sqlite:///{self.sqlite_path.as_posix()}"
 
     @property
     def resolved_jwt_secret(self) -> str:
         if self.newstars_jwt_secret.strip():
             return self.newstars_jwt_secret.strip()
-        secret_file = BASE_DIR / ".jwt_secret"
+        secret_file = RUNTIME_DIR / ".jwt_secret"
         if secret_file.exists():
             return secret_file.read_text(encoding="utf-8").strip()
+        RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
         generated = secrets.token_urlsafe(48)
         secret_file.write_text(generated, encoding="utf-8")
         return generated
