@@ -8,7 +8,6 @@ natural paraphrasing and messy typos (e.g. 'waht are you wan t', 'whr r u', 'com
 from __future__ import annotations
 
 import logging
-import numpy as np
 
 from .nlu import normalize_message
 
@@ -205,7 +204,7 @@ class HybridSemanticRouter:
 
         q_vec = self._vectorizer.transform([norm])
         sims = cosine_similarity(q_vec, self._matrix).flatten()
-        best_idx = int(np.argmax(sims))
+        best_idx = int(sims.argmax())
         best_score = float(sims[best_idx])
         if best_score < threshold:
             return None, best_score
