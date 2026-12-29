@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Eye, Gamepad2, LayoutDashboard, LogOut, Map, Plus, Radio, X } from "lucide-react";
 import { Link } from "../router";
 import {
@@ -13,6 +13,7 @@ import AgentChatDrawer from "../newstars-game/components/AgentChatDrawer";
 import ApprovalGateCard from "../newstars-game/components/ApprovalGateCard";
 import CharacterStudioModal from "../newstars-game/components/CharacterStudioModal";
 import ControlCenter from "../newstars-game/components/ControlCenter";
+import MobileTouchControls from "../newstars-game/components/MobileTouchControls";
 import Office2DFallback from "../newstars-game/components/Office2DFallback";
 import OfficeFlowDock from "../newstars-game/components/OfficeFlowDock";
 import VirtualOffice3D, { type CameraViewMode, type HandoffBeamEvent } from "../newstars-game/components/VirtualOffice3D";
@@ -51,6 +52,7 @@ export default function AnimationGame() {
   const [focusRoomKey, setFocusRoomKey] = useState<string | null>(null);
   const [newProjName, setNewProjName] = useState("");
   const [creating, setCreating] = useState(false);
+  const virtualKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     document.title = "NEWSTARS — Autonomous AI Company Game";
@@ -194,6 +196,28 @@ export default function AnimationGame() {
     );
     return close;
   }, [activeProjectId, user]);
+
+  // Fallback polling for serverless multi-instance environments (e.g. Vercel)
+  // whenever the WebSocket is temporarily disconnected.
+  useEffect(() => {
+    if (!activeProjectId || !user || wsConnected) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden || busy) return;
+      void gameApi
+        .getProject(activeProjectId)
+        .then((fresh) => {
+          setSnapshot(fresh);
+          setSelectedAgent((prev) =>
+            prev ? fresh.agents.find((a) => a.agent_key === prev.agent_key) || null : null
+          );
+          setNearbyAgent((prev) =>
+            prev ? fresh.agents.find((a) => a.agent_key === prev.agent_key) || null : null
+          );
+        })
+        .catch(() => {});
+    }, 12000);
+    return () => window.clearInterval(timer);
+  }, [activeProjectId, user, wsConnected, busy]);
 
   const runAction = async (fn: () => Promise<ProjectSnapshot>) => {
     setBusy(true);
@@ -594,23 +618,48 @@ export default function AnimationGame() {
                   />
                 }
               >
-                <VirtualOffice3D
-                  agents={snapshot.agents}
-                  selectedAgentKey={selectedAgent?.agent_key || null}
-                  nearbyAgentKey={nearbyAgent?.agent_key || null}
-                  recommendedAgentKey={recommendedNext?.agent_key || null}
-                  activeStageRoom={activeStageRoom}
-                  waitingRooms={waitingRooms}
-                  handoffBeams={handoffBeams}
-                  focusRoomKey={focusRoomKey}
-                  cameraView={cameraView}
-                  resetViewSeq={resetViewSeq}
-                  mouseLookLocked={mouseLookLocked}
-                  onMouseLookChange={setMouseLookLocked}
-                  onSelectAgent={(ag) => openAgentChat(ag)}
-                  onNearbyAgentChange={setNearbyAgent}
-                  onRoomChange={setCurrentRoom}
-                />
+                <Suspense
+                  fallback={
+                    <div
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: "0.65rem",
+                        background: "radial-gradient(ellipse at 50% 45%, #16182B 0%, #09090B 72%)",
+                        color: "#A1A1AA",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        letterSpacing: "0.14em",
+                        textTransform: "uppercase",
+                      }}
+                    >
+                      <span style={{ color: "#22D3EE" }}>Loading 3D Virtual Office…</span>
+                    </div>
+                  }
+                >
+                  <VirtualOffice3D
+                    agents={snapshot.agents}
+                    selectedAgentKey={selectedAgent?.agent_key || null}
+                    nearbyAgentKey={nearbyAgent?.agent_key || null}
+                    recommendedAgentKey={recommendedNext?.agent_key || null}
+                    activeStageRoom={activeStageRoom}
+                    waitingRooms={waitingRooms}
+                    handoffBeams={handoffBeams}
+                    focusRoomKey={focusRoomKey}
+                    cameraView={cameraView}
+                    resetViewSeq={resetViewSeq}
+                    mouseLookLocked={mouseLookLocked}
+                    virtualKeysRef={virtualKeysRef}
+                    onMouseLookChange={setMouseLookLocked}
+                    onSelectAgent={(ag) => openAgentChat(ag)}
+                    onNearbyAgentChange={setNearbyAgent}
+                    onRoomChange={setCurrentRoom}
+                  />
+                </Suspense>
               </WebGLGuard>
             ) : (
               <Office2DFallback
@@ -934,6 +983,15 @@ export default function AnimationGame() {
               onOpenControl={() => setMode("control")}
             />
 
+            {/* Touch Controls (visible only on mobile/tablet/coarse-pointer devices) */}
+            {view3D && !selectedAgent && !studioAgent && (
+              <MobileTouchControls
+                virtualKeysRef={virtualKeysRef}
+                nearbyAgent={nearbyAgent}
+                onTalk={(ag) => openAgentChat(ag)}
+              />
+            )}
+
             {/* Bottom 10-Room Read-Only Progress Bar */}
             <OfficeFlowDock
               stages={snapshot.stages}
@@ -993,6 +1051,9 @@ export default function AnimationGame() {
       <style>{`
         @media (max-width: 700px) {
           .nsg-hide-sm { display: none !important; }
+        }
+        @media (max-width: 900px), (hover: none) and (pointer: coarse) {
+          .nsg-touch-controls { display: grid !important; }
         }
       `}</style>
     </div>

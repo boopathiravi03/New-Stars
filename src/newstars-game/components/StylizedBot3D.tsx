@@ -100,12 +100,12 @@ function makeTechBeltTexture(accent: string): THREE.CanvasTexture {
 }
 
 /**
- * Reusable Pixar-inspired stylized 3D character renderer for all 12 AI employees.
+ * Reusable Pixar-inspired stylized 3D character renderer for all 13 AI employees.
  * Supports 7 distinct hairstyles, 5 tailored outfits (including the reference
  * tech-explorer utility jacket + cobalt hoodie + glowing crossbody belt + satchel
  * + copper cuffs + steel-blue boots), 6 accessories, facial expressions, blinking,
  * mouth talk pulse, smooth blended animations (idle, walk, run, sit/type, talk,
- * celebrate, alert), and distance-based LOD for fast rendering of 12+ bots.
+ * celebrate, alert), and distance-based LOD for fast rendering of 13+ bots.
  */
 export default function StylizedBot3D({
   config,

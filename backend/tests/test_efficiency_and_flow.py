@@ -130,7 +130,7 @@ def _auth_header(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_12_step_guided_relay_chain():
+def test_13_step_guided_relay_chain():
     from types import SimpleNamespace
     from app.bot_scripts.relay_chain import (
         RELAY_STEPS,

@@ -30,6 +30,7 @@ interface VirtualOffice3DProps {
   cameraView?: CameraViewMode;
   resetViewSeq?: number;
   mouseLookLocked?: boolean;
+  virtualKeysRef?: React.MutableRefObject<Set<string>>;
   onMouseLookChange?: (active: boolean) => void;
   onSelectAgent: (agent: AgentInfo) => void;
   onNearbyAgentChange: (agent: AgentInfo | null) => void;
@@ -485,6 +486,7 @@ function OfficeSceneContent({
   cameraView = "overview",
   resetViewSeq = 0,
   mouseLookLocked = false,
+  virtualKeysRef,
   onMouseLookChange,
   onSelectAgent,
   onNearbyAgentChange,
@@ -678,12 +680,14 @@ function OfficeSceneContent({
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
     const keys = keysRef.current;
+    const vkeys = virtualKeysRef?.current;
+    const held = (k: string) => keys.has(k) || Boolean(vkeys?.has(k));
     let mx = 0;
     let mz = 0;
-    if (keys.has("w") || keys.has("arrowup")) mz -= 1;
-    if (keys.has("s") || keys.has("arrowdown")) mz += 1;
-    if (keys.has("a") || keys.has("arrowleft")) mx -= 1;
-    if (keys.has("d") || keys.has("arrowright")) mx += 1;
+    if (held("w") || held("arrowup")) mz -= 1;
+    if (held("s") || held("arrowdown")) mz += 1;
+    if (held("a") || held("arrowleft")) mx -= 1;
+    if (held("d") || held("arrowright")) mx += 1;
 
     const p = playerRef.current;
     if (mx !== 0 || mz !== 0) {
@@ -719,7 +723,7 @@ function OfficeSceneContent({
       onRoomChange(room);
     }
 
-    // Live proximity detection for ANY of the 12 bots
+    // Live proximity detection for ANY of the 13 bots
     let closestAgent: AgentInfo | null = null;
     let closestDist = 4.6;
     for (const ag of agentsRef.current) {
@@ -834,7 +838,7 @@ function OfficeSceneContent({
         />
       ))}
 
-      {/* 12 Live Backend-Driven AI Employee Characters */}
+      {/* 13 Live Backend-Driven AI Employee Characters */}
       {agents.map((ag) => (
         <AgentCharacter
           key={ag.agent_key}

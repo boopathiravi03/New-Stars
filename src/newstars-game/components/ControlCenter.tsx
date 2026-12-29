@@ -580,7 +580,7 @@ export default function ControlCenter({
           </div>
         )}
 
-        {/* ── TAB: 12 AI AGENTS & DYNAMIC SDLC TEAM TOPOLOGY ──────────── */}
+        {/* ── TAB: 13 AI AGENTS & DYNAMIC SDLC TEAM TOPOLOGY ──────────── */}
         {tab === "agents" && (
           <div style={{ maxWidth: "1200px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "1rem" }}>
             {team_topology && (

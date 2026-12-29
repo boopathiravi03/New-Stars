@@ -20,7 +20,7 @@ interface AgentCharacterProps {
 
 /**
  * Stylized character-based 3D AI employee (zero generic robots!).
- * Each of the 12 specialists renders a unique custom character appearance
+ * Each of the 13 specialists renders a unique custom character appearance
  * (with optional GLB/GLTF + AnimationMixer override), smooth blended
  * animations (idle, walk, run, sit/type at desk, talk gestures, celebrate),
  * distance-based LOD, proximity interaction prompt, and click-to-chat.

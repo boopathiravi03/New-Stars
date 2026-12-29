@@ -43,7 +43,7 @@ def _wc_for(agent_key: str) -> AgentWorldContext:
     )
 
 
-def test_all_12_bots_have_training_examples_in_system_prompt():
+def test_all_13_bots_have_training_examples_in_system_prompt():
     assert len(BOT_SCRIPTS) == 13
     for key, script in BOT_SCRIPTS.items():
         assert key in ROLE_TRAINING_EXAMPLES and len(ROLE_TRAINING_EXAMPLES[key]) >= 2
@@ -54,7 +54,7 @@ def test_all_12_bots_have_training_examples_in_system_prompt():
         assert "Shared Project Notes" in prompt
 
 
-def test_all_12_bots_handle_diverse_founder_prompts_and_typos():
+def test_all_13_bots_handle_diverse_founder_prompts_and_typos():
     prompts = [
         ("ok tell about you", lambda r, s: s.name.split()[0].lower() in r.lower()),
         ("tll me abt urself", lambda r, s: s.name.split()[0].lower() in r.lower()),
