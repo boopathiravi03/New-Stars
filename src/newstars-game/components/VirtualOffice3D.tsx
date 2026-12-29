@@ -3,9 +3,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import { computePath, type GridPoint } from "../pathfinding";
-import { OFFICE_ROOMS, ROOM_MAP, resolveWallCollision, type RoomSpec, type SeatSpec } from "../rooms";
+import { OFFICE_ROOMS, ROOM_MAP, SEAT_DEFS, resolveWallCollision, type RoomSpec, type SeatSpec } from "../rooms";
 import type { AgentInfo } from "../types";
-import { AgentCharacter, PlayerAvatar } from "./Characters";
+import { AgentCharacter, PlayerAvatar, type BotOverrideGoal } from "./Characters";
 import CampusEnvironment from "./CampusEnvironment";
 import OfficeProps3D from "./OfficeProps3D";
 import Workstation3D from "./Workstation3D";
@@ -36,8 +36,10 @@ interface VirtualOffice3DProps {
   virtualKeysRef?: React.MutableRefObject<Set<string>>;
   seatedSeat?: SeatSpec | null;
   handRaised?: boolean;
+  presentationGathering?: boolean;
   presentationActive?: boolean;
   presentationZooming?: boolean;
+  presentationSpeakerKey?: string;
   onMouseLookChange?: (active: boolean) => void;
   onSelectAgent: (agent: AgentInfo) => void;
   onNearbyAgentChange: (agent: AgentInfo | null) => void;
@@ -514,8 +516,10 @@ function OfficeSceneContent({
   virtualKeysRef,
   seatedSeat = null,
   handRaised = false,
+  presentationGathering = false,
   presentationActive = false,
   presentationZooming = false,
+  presentationSpeakerKey = "ceo",
   onMouseLookChange,
   onSelectAgent,
   onNearbyAgentChange,
@@ -544,6 +548,7 @@ function OfficeSceneContent({
   const onNearbyRef = useRef(onNearbyAgentChange);
   const onSelectRef = useRef(onSelectAgent);
   const seatedSeatRef = useRef<SeatSpec | null>(seatedSeat);
+  const presentationGatheringRef = useRef<boolean>(presentationGathering);
   const presentationActiveRef = useRef<boolean>(presentationActive);
   const presentationZoomingRef = useRef<boolean>(presentationZooming);
   const onStandUpRef = useRef(onStandUp);
@@ -554,6 +559,9 @@ function OfficeSceneContent({
     onMouseLookRef.current = onMouseLookChange;
     onStandUpRef.current = onStandUp;
   }, [onMouseLookChange, onStandUp]);
+  useEffect(() => {
+    presentationGatheringRef.current = presentationGathering;
+  }, [presentationGathering]);
   useEffect(() => {
     presentationActiveRef.current = presentationActive;
   }, [presentationActive]);
@@ -751,7 +759,7 @@ function OfficeSceneContent({
 
     const p = playerRef.current;
     const activeSeat = seatedSeatRef.current;
-    if (activeSeat && (presentationActiveRef.current || presentationZoomingRef.current)) {
+    if (activeSeat && (presentationGatheringRef.current || presentationActiveRef.current || presentationZoomingRef.current)) {
       p.x = activeSeat.pos[0];
       p.z = activeSeat.pos[2];
       p.yaw = activeSeat.yaw;
@@ -844,7 +852,17 @@ function OfficeSceneContent({
     const o = orbitRef.current;
     const smooth = 1 - Math.exp(-9 * dt);
     const mode = viewRef.current;
-    if (presentationZoomingRef.current || presentationActiveRef.current) {
+    if (presentationGatheringRef.current) {
+      // Wide auditorium shot so the founder watches all 13 bots stream down the aisle & sit down
+      const targetCam = new THREE.Vector3(-11, 5.4, 29.0);
+      const lookTarget = new THREE.Vector3(-11, 0.85, 22.0);
+      camera.position.lerp(targetCam, 1 - Math.exp(-4.2 * dt));
+      camera.lookAt(lookTarget);
+      if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - 52) > 0.2) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 52, 1 - Math.exp(-4.5 * dt));
+        camera.updateProjectionMatrix();
+      }
+    } else if (presentationZoomingRef.current || presentationActiveRef.current) {
       const zooming = presentationZoomingRef.current;
       // Dolly straight into the Product Presentation Room's back-wall OLED display like a movie
       const targetCam = new THREE.Vector3(-11, 1.56, zooming ? 19.82 : 20.4);
@@ -884,6 +902,55 @@ function OfficeSceneContent({
       }
     }
   });
+
+  // Assign all 13 bots to the Presentation Room cinema sofas + stage lectern when presentation starts
+  const presGoals = useMemo<Record<string, BotOverrideGoal>>(() => {
+    if (!presentationGathering && !presentationZooming && !presentationActive) return {};
+    const goals: Record<string, BotOverrideGoal> = {};
+    const presSofas = SEAT_DEFS.filter((s) => s.roomKey === "presentation");
+    const founderSofaId = seatedSeat?.roomKey === "presentation" ? seatedSeat.id : presSofas[0]?.id;
+    const openSlots: { x: number; y: number; z: number; yaw: number; seated: boolean }[] = [];
+    for (const sofa of presSofas) {
+      const offsets = sofa.id === founderSofaId ? [-0.72, 0.72] : [-0.68, 0, 0.68];
+      for (const ox of offsets) {
+        openSlots.push({ x: sofa.pos[0] + ox, y: 0.06, z: sofa.pos[2], yaw: Math.PI, seated: true });
+      }
+    }
+    const activeKey = presentationSpeakerKey || "ceo";
+    const speaker = agents.find((a) => a.agent_key === activeKey) || agents[0];
+    const coHostKey = activeKey === "cofounder" ? "ceo" : "cofounder";
+    const coHost = agents.find((a) => a.agent_key === coHostKey && a.agent_key !== speaker?.agent_key) || null;
+    if (speaker) {
+      goals[speaker.agent_key] = {
+        x: -11 + 2.1,
+        y: 0.24,
+        z: 22 - 1.92,
+        yaw: 0,
+        seated: false,
+        talking: true,
+        rush: presentationGathering,
+      };
+    }
+    if (coHost) {
+      goals[coHost.agent_key] = {
+        x: -11 - 2.0,
+        y: 0.24,
+        z: 22 - 1.65,
+        yaw: 0,
+        seated: false,
+        talking: false,
+        rush: presentationGathering,
+      };
+    }
+    const audience = agents.filter((a) => a.agent_key !== speaker?.agent_key && a.agent_key !== coHost?.agent_key);
+    audience.forEach((ag, i) => {
+      const slot = openSlots[i];
+      if (slot) {
+        goals[ag.agent_key] = { ...slot, rush: presentationGathering };
+      }
+    });
+    return goals;
+  }, [presentationGathering, presentationZooming, presentationActive, seatedSeat, agents, presentationSpeakerKey]);
 
   return (
     <>
@@ -1009,6 +1076,7 @@ function OfficeSceneContent({
             nearby={nearbyAgentKey === ag.agent_key}
             recommended={recommendedAgentKey === ag.agent_key}
             speechBubble={targetAg ? `Handing off → ${targetAg.name.split(" ")[0]}` : null}
+            overrideGoal={presGoals[ag.agent_key] || null}
             playerPosRef={playerRef}
             onSelect={onSelectAgent}
             onSeatedChange={handleSeatedChange}

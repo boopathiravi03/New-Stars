@@ -10,6 +10,7 @@ export interface StylizedBot3DProps {
   running?: boolean;
   talking?: boolean;
   sittingAtDesk?: boolean;
+  audienceSeated?: boolean;
   lookYawRef?: React.MutableRefObject<number>;
   enableLod?: boolean;
   seed?: number;
@@ -115,6 +116,7 @@ export default function StylizedBot3D({
   running = false,
   talking = false,
   sittingAtDesk = false,
+  audienceSeated = false,
   lookYawRef,
   enableLod = true,
   seed = 0,
@@ -153,9 +155,9 @@ export default function StylizedBot3D({
       highDetail = camera.position.distanceTo(worldPosVec.current) < 24;
     }
 
-    const isWorking = !walking && (state === "WORKING" || state === "TESTING" || state === "PLANNING" || state === "THINKING" || state === "IDLE");
-    const isSitting = sittingAtDesk && !walking;
-    const isTyping = isSitting && state !== "IDLE";
+    const isWorking = !walking && !audienceSeated && (state === "WORKING" || state === "TESTING" || state === "PLANNING" || state === "THINKING" || state === "IDLE");
+    const isSitting = (sittingAtDesk || audienceSeated) && !walking;
+    const isTyping = isSitting && !audienceSeated && state !== "IDLE";
     const isCelebrating = state === "COMPLETED" && !walking && !isSitting;
     const isAlert = state === "WAITING_FOR_APPROVAL" && !walking && !isSitting;
     const isTalking = talking || (!walking && !isSitting && (state === "COLLABORATING" || state === "IN_MEETING"));

@@ -50,6 +50,7 @@ interface ConferenceCinemaModalProps {
   seatLabel: string;
   agents: AgentInfo[];
   onHandRaisedChange: (raised: boolean) => void;
+  onSpeakerChange?: (agentKey: string) => void;
   onClose: () => void;
 }
 
@@ -73,6 +74,7 @@ export default function ConferenceCinemaModal({
   seatLabel,
   agents,
   onHandRaisedChange,
+  onSpeakerChange,
   onClose,
 }: ConferenceCinemaModalProps) {
   const [topic, setTopic] = useState(TOPIC_PRESETS[0]);
@@ -154,6 +156,13 @@ export default function ConferenceCinemaModal({
     },
     [projectId, onHandRaisedChange]
   );
+
+  // Notify 3D scene which specialist is currently presenting at the stage lectern podium
+  useEffect(() => {
+    if (activeTurn?.agent_key) {
+      onSpeakerChange?.(activeTurn.agent_key);
+    }
+  }, [activeTurn?.agent_key, onSpeakerChange]);
 
   // Speak active slide in that specialist's natural character voice
   useEffect(() => {

@@ -51,8 +51,10 @@ export default function AnimationGame() {
   const [hubOpen, setHubOpen] = useState(false);
   const [seatedSeat, setSeatedSeat] = useState<SeatSpec | null>(null);
   const [askStartPresentation, setAskStartPresentation] = useState(false);
+  const [presentationGathering, setPresentationGathering] = useState(false);
   const [presentationZooming, setPresentationZooming] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
+  const [presentationSpeakerKey, setPresentationSpeakerKey] = useState("ceo");
   const [handRaised, setHandRaised] = useState(false);
   const zoomTimerRef = useRef<number>(0);
   const [nearbyAgent, setNearbyAgent] = useState<AgentInfo | null>(null);
@@ -137,6 +139,7 @@ export default function AnimationGame() {
     window.clearTimeout(zoomTimerRef.current);
     setSeatedSeat(null);
     setAskStartPresentation(false);
+    setPresentationGathering(false);
     setPresentationZooming(false);
     setHandRaised(false);
   }, []);
@@ -175,6 +178,16 @@ export default function AnimationGame() {
     [seatedSeat, handleStandUp]
   );
 
+  const beginMovieZoom = useCallback(() => {
+    window.clearTimeout(zoomTimerRef.current);
+    setPresentationGathering(false);
+    setPresentationZooming(true);
+    zoomTimerRef.current = window.setTimeout(() => {
+      setPresentationZooming(false);
+      setPresentationOpen(true);
+    }, 1050);
+  }, []);
+
   const startRoomPresentation = useCallback(() => {
     const presSeats = SEAT_DEFS.filter((s) => s.roomKey === "presentation");
     const seat = seatedSeat?.roomKey === "presentation" ? seatedSeat : presSeats[0];
@@ -185,14 +198,15 @@ export default function AnimationGame() {
     setHubOpen(false);
     setMouseLookLocked(false);
     setHandRaised(false);
-    // Phase 1: cinematic camera dolly zoom straight into the Product Presentation Room OLED screen
+    setPresentationSpeakerKey("ceo");
+    // Phase 1: all 13 bots file into the Presentation Room & take their seats (~2.9s),
+    // Phase 2: cinematic dolly zoom into the back-wall OLED display (~1.05s) -> movie screen opens
     window.clearTimeout(zoomTimerRef.current);
-    setPresentationZooming(true);
+    setPresentationGathering(true);
     zoomTimerRef.current = window.setTimeout(() => {
-      setPresentationZooming(false);
-      setPresentationOpen(true);
-    }, 1050);
-  }, [seatedSeat]);
+      beginMovieZoom();
+    }, 2900);
+  }, [seatedSeat, beginMovieZoom]);
 
   useEffect(() => {
     return () => {
@@ -752,8 +766,10 @@ export default function AnimationGame() {
                     virtualKeysRef={virtualKeysRef}
                     seatedSeat={seatedSeat}
                     handRaised={handRaised}
+                    presentationGathering={presentationGathering}
                     presentationActive={presentationOpen}
                     presentationZooming={presentationZooming}
+                    presentationSpeakerKey={presentationSpeakerKey}
                     onMouseLookChange={setMouseLookLocked}
                     onSelectAgent={(ag) => openAgentChat(ag)}
                     onNearbyAgentChange={setNearbyAgent}
@@ -1268,6 +1284,49 @@ export default function AnimationGame() {
               </div>
             )}
 
+            {/* Team Gathering Overlay while all 13 bots stream in and take their cinema seats */}
+            {presentationGathering && (
+              <div
+                style={{
+                  position: "absolute",
+                  bottom: "82px",
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  padding: "0.62rem 1.15rem",
+                  borderRadius: "999px",
+                  background: "rgba(10, 12, 22, 0.92)",
+                  border: "1.5px solid rgba(245, 158, 11, 0.65)",
+                  boxShadow: "0 14px 40px rgba(0,0,0,0.6)",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.75rem",
+                  zIndex: 48,
+                }}
+              >
+                <span style={{ fontSize: "0.72rem", fontWeight: 800, color: "#FDE68A", letterSpacing: "0.1em", textTransform: "uppercase", whiteSpace: "nowrap" }}>
+                  Team taking their seats… (13 specialists)
+                </span>
+                <button
+                  type="button"
+                  onClick={beginMovieZoom}
+                  style={{
+                    padding: "0.28rem 0.65rem",
+                    borderRadius: "999px",
+                    background: "rgba(245, 158, 11, 0.22)",
+                    border: "1px solid #F59E0B",
+                    color: "#FFFFFF",
+                    fontSize: "0.6rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase",
+                    cursor: "pointer",
+                  }}
+                >
+                  Skip →
+                </button>
+              </div>
+            )}
+
             {/* Big-Screen Presentation Cinema Theater with Raised-Hand Q&A */}
             {presentationOpen && (
               <ConferenceCinemaModal
@@ -1277,8 +1336,10 @@ export default function AnimationGame() {
                 seatLabel={seatedSeat?.roomKey === "presentation" ? seatedSeat.label : "Front Row Left"}
                 agents={snapshot.agents}
                 onHandRaisedChange={setHandRaised}
+                onSpeakerChange={setPresentationSpeakerKey}
                 onClose={() => {
                   window.clearTimeout(zoomTimerRef.current);
+                  setPresentationGathering(false);
                   setPresentationZooming(false);
                   setPresentationOpen(false);
                   setAskStartPresentation(false);
@@ -1307,7 +1368,7 @@ export default function AnimationGame() {
             />
 
             {/* Touch Controls (visible only on mobile/tablet/coarse-pointer devices) */}
-            {view3D && !selectedAgent && !studioAgent && !presentationOpen && !presentationZooming && (
+            {view3D && !selectedAgent && !studioAgent && !presentationGathering && !presentationOpen && !presentationZooming && (
               <MobileTouchControls
                 virtualKeysRef={virtualKeysRef}
                 nearbyAgent={nearbyAgent}
