@@ -439,6 +439,17 @@ class LLMProvider:
             and any(next_person["name"].split()[0].lower() in m.lower() for m in prior_agent_msgs[-3:])
         )
         from ..bot_scripts.nlu import normalize_message
+        from .guardrails import check_input_guardrail, sanitize_output_text
+
+        # ── Input Guardrail Rail (runs BEFORE any LLM call or state action!) ──
+        verdict = check_input_guardrail(user_message, agent_name, role_title, project_name)
+        if not verdict.allowed:
+            return (
+                verdict.reply,
+                ["Tell me about your role", "What do you need from me?", "What is our project status?"],
+                "guardrail",
+            )
+
         norm_msg = normalize_message(user_message)
         is_short_greeting = (
             len(norm_msg.split()) <= 3
@@ -593,7 +604,8 @@ class LLMProvider:
                         if str(s).strip() and not any(bt in str(s).lower() for bt in bad_terms)
                     ]
                     final_sugs = clean_sugs[:3] if len(clean_sugs) >= 2 else suggestions
-                    return parsed["reply"].strip(), final_sugs, used
+                    safe_reply, _ = sanitize_output_text(parsed["reply"].strip(), agent_name, role_title, project_name)
+                    return safe_reply, final_sugs, used
             except Exception:
                 pass
 
@@ -615,7 +627,8 @@ class LLMProvider:
                     f"Meet **{next_person['name']}** ({next_person['role_title']}) in **{next_person['room_label']}** — {next_person['reason']}"
                 )
 
-        return local_reply, suggestions, "local-engine"
+        safe_local, _ = sanitize_output_text(local_reply, agent_name, role_title, project_name)
+        return safe_local, suggestions, "local-engine"
 
     async def stream_text_chunks(self, text: str, chunk_words: int = 3) -> AsyncIterator[str]:
         """Streams reply text cleanly in word-group tokens for low-latency SSE rendering."""

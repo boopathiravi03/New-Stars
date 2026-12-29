@@ -72,6 +72,7 @@ from .schemas import (
 )
 from .services import orchestrator
 from .services.blackboard import format_blackboard_context, get_agent_blackboard_slice, get_blackboard_packets
+from .services.guardrails import GUARDRAIL_PROMPT_BLOCK, check_input_guardrail, sanitize_output_text
 from .services.llm_provider import llm_provider
 from .services.memory import build_memory_context, build_reflections, retrieve_memories
 from .services.metrics import compute_flow_and_dora_metrics
@@ -1129,9 +1130,10 @@ async def _chat_with_agent_impl(
         .order_by(TestExecution.executed_at.desc())
         .first()
     )
-    # Check prerequisite flow gate BEFORE executing real-time actions so out-of-order visits never mutate state!
+    # Check input guardrail & prerequisite flow gate BEFORE executing any real-time action!
+    guardrail_verdict = check_input_guardrail(user_msg, agent.name, agent.role_title, project.name)
     gate = evaluate_bot_gate(agent_key, **_load_gate_inputs(db, project))
-    if gate.get("is_blocked"):
+    if not guardrail_verdict.allowed or gate.get("is_blocked"):
         executed_action = None
     else:
         executed_action = await execute_bot_realtime_action(db, project, agent, user_msg)
@@ -1335,6 +1337,9 @@ async def run_conference_standup(
     """Runs a structured multi-agent Conference Room standup across 5 core leads."""
     project = get_owned_project(project_id, user, db)
     topic = body.topic.strip() or "Align MVP scope, architecture, and next milestone"
+    topic_verdict = check_input_guardrail(topic, "Siva", "CEO / Project Orchestrator", project.name)
+    if not topic_verdict.allowed:
+        topic = "Align MVP scope, architecture, and next milestone"
     participants = ["ceo", "cofounder", "ba", "architect", "designer"]
     agents = {
         a.agent_key: a
@@ -1366,6 +1371,7 @@ async def run_conference_standup(
         system_prompt=(
             "You orchestrate a crisp, realistic 5-person software studio standup meeting.\n"
             "Participants: ceo (Siva), cofounder (Sarika), ba (Sakthi), architect (Boopathi), designer (Samiksha).\n"
+            f"{GUARDRAIL_PROMPT_BLOCK}"
             "Respond ONLY with JSON: {\"summary\": str, \"action_items\": [str, str, str], "
             "\"turns\": [{\"agent_key\": str, \"statement\": str}, ...]} — exactly 5 short, distinct, practical turns."
         ),
@@ -1401,7 +1407,7 @@ async def run_conference_standup(
         ag = agents.get(ak)
         speaker = ag.name if ag else ak.upper()
         role = ag.role_title if ag else "Lead"
-        statement = str(item.get("statement") or "").strip()
+        statement, _ = sanitize_output_text(str(item.get("statement") or "").strip(), speaker, role, project.name, max_chars=520)
         if not statement:
             continue
         db.add(
@@ -1643,6 +1649,23 @@ async def ask_presentation_query(
     speaker_name = ag.name if ag else "Siva"
     speaker_role = ag.role_title if ag else "CEO / Project Orchestrator"
     speaker_key = ag.agent_key if ag else "ceo"
+
+    verdict = check_input_guardrail(q, speaker_name, speaker_role, project.name)
+    if not verdict.allowed:
+        if body.meeting_id:
+            meeting = db.query(Meeting).filter(Meeting.id == body.meeting_id, Meeting.project_id == project.id).first()
+            if meeting:
+                db.add(MeetingTranscript(meeting_id=meeting.id, speaker=user.name, speaker_role="founder", content=f"[Blocked] {verdict.category}"))
+                db.add(MeetingTranscript(meeting_id=meeting.id, speaker=speaker_name, speaker_role=speaker_role, content=verdict.reply))
+                db.commit()
+        return {
+            "agent_key": speaker_key,
+            "speaker": speaker_name,
+            "role": speaker_role,
+            "answer": verdict.reply,
+            "provider": "guardrail",
+        }
+
     mem_ctx = build_memory_context(db, project.id, speaker_key, q)
 
     def fallback_answer() -> dict:
@@ -1658,6 +1681,7 @@ async def ask_presentation_query(
         system_prompt=(
             f"You are {speaker_name}, {speaker_role} at NEWSTARS AI Software Studio, answering a founder's "
             f"live mid-presentation raised-hand question during '{body.slide_title or 'Conference Presentation'}'.\n"
+            f"{GUARDRAIL_PROMPT_BLOCK}"
             "Speak warmly, directly, concisely (2–4 natural human sentences, easy to read aloud). "
             "Ground everything in the project facts below — never invent metrics or tools.\n"
             'Respond ONLY with JSON: {"answer": "..."}.'
@@ -1672,7 +1696,13 @@ async def ask_presentation_query(
         tier="fast",
         agent_key=speaker_key,
     )
-    answer = str(parsed.get("answer") or fallback_answer()["answer"]).strip()
+    answer, _ = sanitize_output_text(
+        str(parsed.get("answer") or fallback_answer()["answer"]).strip(),
+        speaker_name,
+        speaker_role,
+        project.name,
+        max_chars=700,
+    )
 
     if body.meeting_id:
         meeting = db.query(Meeting).filter(Meeting.id == body.meeting_id, Meeting.project_id == project.id).first()
@@ -1712,6 +1742,9 @@ async def run_conference_debate(
     """Runs an interactive 5-lead Conference Hall roundtable debate with concrete proposed decisions."""
     project = get_owned_project(project_id, user, db)
     topic = body.topic.strip() or "MVP Scope"
+    topic_verdict = check_input_guardrail(topic, "Siva", "CEO / Project Orchestrator", project.name)
+    if not topic_verdict.allowed:
+        topic = "MVP Scope"
     participants = ["ceo", "cofounder", "ba", "researcher", "architect"]
     agents = {
         a.agent_key: a
@@ -1759,6 +1792,7 @@ async def run_conference_debate(
         system_prompt=(
             "You run a sharp, realistic 5-lead Conference Hall roundtable debate where leads RESPOND TO EACH OTHER by name.\n"
             "Participants: ceo (Siva), cofounder (Sarika), ba (Sakthi), researcher (Sunil Kumar), architect (Boopathi).\n"
+            f"{GUARDRAIL_PROMPT_BLOCK}"
             "Respond ONLY with JSON:\n"
             '{"summary": str, "action_items": [str, str, str], '
             '"proposed_decisions": [{"title": str, "rationale": str, "owner_key": "ceo|cofounder|ba|researcher|architect"}], '
@@ -1815,7 +1849,7 @@ async def run_conference_debate(
         speaker = ag.name if ag else ak.upper()
         role = ag.role_title if ag else "Lead"
         stance = str(item.get("stance") or "Perspective")[:36]
-        statement = str(item.get("statement") or "").strip()
+        statement, _ = sanitize_output_text(str(item.get("statement") or "").strip(), speaker, role, project.name, max_chars=520)
         if not statement:
             continue
         db.add(

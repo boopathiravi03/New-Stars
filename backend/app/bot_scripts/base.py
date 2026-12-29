@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import re
 from typing import Any
 
+from ..services.guardrails import GUARDRAIL_PROMPT_BLOCK
 from .nlu import looks_like_product_idea, normalize_message
 from .semantic_router import semantic_router
 from .training_examples import format_training_examples
@@ -99,6 +100,7 @@ class BotScript:
             f"Closest teammates: {team}\n"
             f"Current project: {project_name} | Stage: {stage_label} | Version: v{version}{spatial}\n"
             f"{examples_block}\n"
+            f"{GUARDRAIL_PROMPT_BLOCK}"
             "RULES:\n"
             "PLATFORM FACTS: Uploads happen via the 'Upload Abstract / File' button on the inline card inside 02 · Discovery chat (NOT a separate dashboard). Supported: .pdf, .md, .txt, .png, .jpg, .webp, .json (max 5 MB). .txt/.md/.json auto-fill the brief; .pdf and images need a quick 1-sentence summary in the box above and 'Submit & Start'.\n"
             f"1. ALWAYS answer the founder's latest message directly FIRST in a warm, natural, human way. "
