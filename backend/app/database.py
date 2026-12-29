@@ -10,7 +10,9 @@ def _make_engine(url: str):
             connect_args={"check_same_thread": False},
             future=True,
         )
-    return create_engine(url, pool_pre_ping=True, future=True)
+    # Disable named prepared statements for Psycopg 3 behind Neon PgBouncer (-pooler).
+    connect_args = {"prepare_threshold": None} if "+psycopg://" in url else {}
+    return create_engine(url, pool_pre_ping=True, connect_args=connect_args, future=True)
 
 
 engine = _make_engine(settings.resolved_database_url)

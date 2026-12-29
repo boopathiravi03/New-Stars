@@ -52,9 +52,11 @@ class Settings(BaseSettings):
         url = self.database_url.strip()
         if url:
             if url.startswith("postgres://"):
-                url = url.replace("postgres://", "postgresql://", 1)
+                url = "postgresql+psycopg://" + url[len("postgres://"):]
+            elif url.startswith("postgresql://"):
+                url = "postgresql+psycopg://" + url[len("postgresql://"):]
             # Neon pooled URLs (-pooler / PgBouncer) include channel_binding=require,
-            # which can fail with psycopg2-binary/libpq; strip it while keeping sslmode.
+            # which is unsupported through PgBouncer; strip it while keeping sslmode.
             if "channel_binding=" in url:
                 parts = urlsplit(url)
                 params = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "channel_binding"]
