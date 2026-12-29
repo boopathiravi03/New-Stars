@@ -9,10 +9,13 @@ export interface StylizedBot3DProps {
   walking: boolean;
   running?: boolean;
   talking?: boolean;
+  attentive?: boolean;
   sittingAtDesk?: boolean;
   audienceSeated?: boolean;
   lookYawRef?: React.MutableRefObject<number>;
   speedRef?: React.MutableRefObject<number>;
+  holdingProp?: "none" | "coffee";
+  servingAction?: "none" | "brew" | "offer" | "cheer";
   enableLod?: boolean;
   seed?: number;
 }
@@ -116,10 +119,13 @@ export default function StylizedBot3D({
   walking,
   running = false,
   talking = false,
+  attentive = false,
   sittingAtDesk = false,
   audienceSeated = false,
   lookYawRef,
   speedRef,
+  holdingProp = "none",
+  servingAction = "none",
   enableLod = true,
   seed = 0,
 }: StylizedBot3DProps) {
@@ -177,7 +183,7 @@ export default function StylizedBot3D({
     const isWorking = !walking && !audienceSeated && (state === "WORKING" || state === "TESTING" || state === "PLANNING" || state === "THINKING" || state === "IDLE");
     const isSitting = (sittingAtDesk || audienceSeated) && !walking;
     const isTyping = isSitting && !audienceSeated && state !== "IDLE";
-    const isCelebrating = state === "COMPLETED" && !walking && !isSitting;
+    const isCelebrating = (state === "COMPLETED" && !walking && !isSitting) || servingAction === "cheer";
     const isAlert = state === "WAITING_FOR_APPROVAL" && !walking && !isSitting;
     const isTalking = talking || (!walking && !isSitting && (state === "COLLABORATING" || state === "IN_MEETING"));
 
@@ -311,6 +317,14 @@ export default function StylizedBot3D({
         rElb = -0.78 - Math.abs(Math.cos(t * 3.8 - 0.4)) * 0.42;
         lZ = 0.22 + Math.sin(t * 2.2) * 0.06;
         rZ = -0.22 - Math.cos(t * 2.5) * 0.06;
+      } else if (attentive) {
+        // Friendly attentive greeting stance (gentle welcoming hand lift, no frantic talking before chat opens)
+        lX = Math.sin(t * 1.4) * 0.03;
+        rX = -0.24 + Math.sin(t * 2.2) * 0.05;
+        lElb = -0.22;
+        rElb = -0.48 + Math.cos(t * 2.2) * 0.06;
+        lZ = 0.15;
+        rZ = -0.18;
       } else if (isCelebrating) {
         lX = -2.2 + Math.sin(t * 6.5) * 0.18;
         rX = -2.2 + Math.cos(t * 6.5) * 0.18;
@@ -328,6 +342,26 @@ export default function StylizedBot3D({
         lElb = -0.18;
         rElb = -0.18;
       }
+      if (servingAction === "brew") {
+        // Reaching cleanly into the espresso machine controls while pulling a fresh shot
+        rX = -0.95 + Math.sin(t * 6) * 0.08;
+        rElb = -0.58 + Math.cos(t * 6) * 0.08;
+        rZ = -0.14;
+        lX = -0.35;
+        lElb = -0.78;
+      } else if (servingAction === "offer") {
+        // Extend steaming espresso mug straight forward toward the founder!
+        rX = -1.12;
+        rElb = -0.34;
+        rZ = -0.06;
+        lX = -0.22;
+        lElb = -0.5;
+      } else if (holdingProp === "coffee") {
+        // Steady carry while walking the hot espresso over
+        rX = -0.52;
+        rElb = -1.04;
+        rZ = -0.12;
+      }
       leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, lX, blend);
       rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, rX, blend);
       leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, lZ, blend);
@@ -341,11 +375,13 @@ export default function StylizedBot3D({
       if (headRef.current) {
         const nod = isTalking
           ? Math.sin(t * 4.2) * 0.06
-          : isTyping
-            ? 0.1
-            : walking
-              ? -0.025 + Math.cos(phase * 2) * 0.02
-              : Math.sin(t * 1.1) * 0.02;
+          : attentive
+            ? Math.sin(t * 1.9) * 0.04
+            : isTyping
+              ? 0.1
+              : walking
+                ? -0.025 + Math.cos(phase * 2) * 0.02
+                : Math.sin(t * 1.1) * 0.02;
         const stabYaw = walking ? -targetTorsoYaw * 0.56 : 0;
         const stabRoll = walking ? -targetPelvisRoll * 0.38 : Math.sin(t * 0.9) * 0.02;
         const lookY = lookYawRef && !walking && !isTyping ? THREE.MathUtils.clamp(lookYawRef.current, -0.52, 0.52) : stabYaw;
@@ -893,6 +929,27 @@ export default function StylizedBot3D({
                 <sphereGeometry args={[0.052, 12, 10]} />
                 <meshStandardMaterial color={config.skin_tone} roughness={0.58} />
               </mesh>
+              {/* Steaming espresso cup carried/handed off by the bot (right hand) */}
+              {side === -1 && holdingProp === "coffee" && (
+                <group position={[0, -0.21, 0.085]} rotation={[1.18, 0, 0]}>
+                  <mesh>
+                    <cylinderGeometry args={[0.044, 0.038, 0.1, 14]} />
+                    <meshStandardMaterial color="#FFFFFF" roughness={0.22} />
+                  </mesh>
+                  <mesh position={[0, -0.004, 0]}>
+                    <cylinderGeometry args={[0.0445, 0.0425, 0.042, 14]} />
+                    <meshStandardMaterial color="#D97706" roughness={0.78} />
+                  </mesh>
+                  <mesh position={[0, 0.046, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <circleGeometry args={[0.038, 12]} />
+                    <meshStandardMaterial color="#3B2314" roughness={0.3} />
+                  </mesh>
+                  <mesh position={[0, 0.095, 0]}>
+                    <sphereGeometry args={[0.022, 8, 8]} />
+                    <meshBasicMaterial color="#FFFFFF" transparent opacity={0.52} />
+                  </mesh>
+                </group>
+              )}
               <mesh position={[-side * 0.036, -0.195, 0.026]} rotation={[0, 0, side * 0.65]}>
                 <capsuleGeometry args={[0.013, 0.028, 5, 8]} />
                 <meshStandardMaterial color={config.skin_tone} roughness={0.58} />

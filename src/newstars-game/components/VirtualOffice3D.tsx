@@ -3,15 +3,18 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import { computePath, type GridPoint } from "../pathfinding";
-import { OFFICE_ROOMS, ROOM_MAP, SEAT_DEFS, resolveWallCollision, type RoomSpec, type SeatSpec } from "../rooms";
+import { OFFICE_ROOMS, ROOM_MAP, SEAT_DEFS, getFloorElevationAt, getSeatExitPos, resolveWallCollision, type CircleObstacle, type RoomSpec, type SeatSpec } from "../rooms";
 import type { AgentInfo } from "../types";
-import { AgentCharacter, PlayerAvatar, type BotOverrideGoal } from "./Characters";
+import type { FounderProp } from "./BoyAvatar3D";
+import { AgentCharacter, PlayerAvatar, type BotOverrideGoal, type LiveBotState } from "./Characters";
 import CampusEnvironment from "./CampusEnvironment";
-import OfficeProps3D from "./OfficeProps3D";
+import ExecutiveDualDesk3D from "./ExecutiveDualDesk3D";
+import OfficeProps3D, { type BinCounts, type WasteTossEvent } from "./OfficeProps3D";
 import Workstation3D from "./Workstation3D";
 import { getRoomSignTexture, getWallScreenTexture } from "./screenTextures";
 
 export type CameraViewMode = "overview" | "closeup" | "firstperson";
+export type CoffeeActionPhase = "idle" | "to_bar" | "brewing" | "delivering";
 
 export interface HandoffBeamEvent {
   id: string;
@@ -36,6 +39,13 @@ interface VirtualOffice3DProps {
   virtualKeysRef?: React.MutableRefObject<Set<string>>;
   seatedSeat?: SeatSpec | null;
   handRaised?: boolean;
+  activeProp?: FounderProp;
+  propBadge?: string;
+  actionSeq?: number;
+  coffeePhase?: CoffeeActionPhase;
+  binCounts?: Record<string, BinCounts>;
+  tossEvent?: WasteTossEvent | null;
+  tossRequestSeq?: number;
   presentationGathering?: boolean;
   presentationActive?: boolean;
   presentationZooming?: boolean;
@@ -49,6 +59,8 @@ interface VirtualOffice3DProps {
   onRoomChange: (room: RoomSpec | null) => void;
   onSeatClick?: (seat: SeatSpec) => void;
   onStandUp?: () => void;
+  onServeCoffee?: () => void;
+  onBinClick?: (room: RoomSpec, fromPos: [number, number, number]) => void;
 }
 
 function HandoffBeam({
@@ -94,6 +106,82 @@ function HandoffBeam({
       <mesh ref={orbRef}>
         <sphereGeometry args={[0.18, 12, 12]} />
         <meshBasicMaterial color={color} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Live ground-plane communication link between the Founder and the bot they are
+ * standing beside or actively chatting with, updating cleanly from live positions.
+ */
+function ConversationLink3D({
+  playerPosRef,
+  liveBotPosRef,
+  agentKey,
+  fallbackPos,
+  color,
+  activeChat,
+}: {
+  playerPosRef: React.MutableRefObject<{ x: number; z: number; yaw: number; moving: boolean }>;
+  liveBotPosRef: React.MutableRefObject<Record<string, LiveBotState>>;
+  agentKey: string;
+  fallbackPos: [number, number, number];
+  color: string;
+  activeChat: boolean;
+}) {
+  const pulseRef = useRef<THREE.Mesh>(null);
+  const lineObj = useMemo(() => {
+    const pts = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({
+      color,
+      transparent: true,
+      opacity: activeChat ? 0.85 : 0.42,
+    });
+    return new THREE.Line(geo, mat);
+  }, [color, activeChat]);
+
+  useEffect(() => {
+    return () => {
+      lineObj.geometry.dispose();
+      (lineObj.material as THREE.Material).dispose();
+    };
+  }, [lineObj]);
+
+  useFrame(({ clock }) => {
+    const p = playerPosRef.current;
+    const b = liveBotPosRef.current[agentKey] || { x: fallbackPos[0], z: fallbackPos[2] };
+    const dist = Math.hypot(b.x - p.x, b.z - p.z);
+    const visible = dist > 0.6 && dist < (activeChat ? 8.5 : 5.0);
+    lineObj.visible = visible;
+    if (pulseRef.current) pulseRef.current.visible = visible && activeChat;
+    if (!visible) return;
+    const pos = lineObj.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const py = getFloorElevationAt(p.x, p.z) + 0.055;
+    const by = getFloorElevationAt(b.x, b.z) + 0.055;
+    const midY = Math.max(py, by) + (activeChat ? 0.04 : 0.01);
+    pos.setXYZ(0, p.x, py, p.z);
+    pos.setXYZ(1, (p.x + b.x) * 0.5, midY, (p.z + b.z) * 0.5);
+    pos.setXYZ(2, b.x, by, b.z);
+    pos.needsUpdate = true;
+    if (pulseRef.current && activeChat) {
+      // Gentle ping-pong wave between founder & bot while conversing
+      const u = 0.5 + Math.sin(clock.getElapsedTime() * 2.8) * 0.42;
+      pulseRef.current.position.set(
+        THREE.MathUtils.lerp(p.x, b.x, u),
+        THREE.MathUtils.lerp(py, by, u) + 0.04,
+        THREE.MathUtils.lerp(p.z, b.z, u)
+      );
+    }
+  });
+
+  return (
+    <group>
+      <primitive object={lineObj} />
+      <mesh ref={pulseRef}>
+        <sphereGeometry args={[0.075, 10, 10]} />
+        <meshBasicMaterial color={color} transparent opacity={0.92} />
       </mesh>
     </group>
   );
@@ -530,7 +618,7 @@ function RoomMesh({
         </group>
       )}
 
-      {room.hasHoloBoard && (
+      {room.hasHoloBoard && room.key !== "reception" && (
         <WallDisplay3D
           roomKey={room.key}
           title={room.title}
@@ -566,6 +654,13 @@ function OfficeSceneContent({
   virtualKeysRef,
   seatedSeat = null,
   handRaised = false,
+  activeProp = "none",
+  propBadge = "",
+  actionSeq = 0,
+  coffeePhase = "idle",
+  binCounts = {},
+  tossEvent = null,
+  tossRequestSeq = 0,
   presentationGathering = false,
   presentationActive = false,
   presentationZooming = false,
@@ -579,10 +674,18 @@ function OfficeSceneContent({
   onRoomChange,
   onSeatClick,
   onStandUp,
+  onServeCoffee,
+  onBinClick,
 }: VirtualOffice3DProps) {
   const { camera, gl } = useThree();
   const keysRef = useRef<Set<string>>(new Set());
   const playerRef = useRef({ x: 0, z: -12.2, yaw: Math.PI, moving: false });
+  const playerLookYawRef = useRef(0);
+  const liveBotPosRef = useRef<Record<string, LiveBotState>>({});
+  const getBotCircles = (): CircleObstacle[] =>
+    Object.values(liveBotPosRef.current)
+      .filter((b) => !b.seated)
+      .map((b) => ({ x: b.x, z: b.z, r: 0.42 }));
   const playerPathRef = useRef<GridPoint[]>([]);
   const walkRingRef = useRef<THREE.Mesh>(null);
   const floorDownRef = useRef<{ x: number; y: number } | null>(null);
@@ -592,12 +695,16 @@ function OfficeSceneContent({
   const onMouseLookRef = useRef(onMouseLookChange);
   const lastRoomRef = useRef<string>("");
   const lastNearbyRef = useRef<string>("");
+  const lastNearbySwitchAtRef = useRef<number>(0);
   const [seatedMap, setSeatedMap] = useState<Record<string, boolean>>({});
   const handleSeatedChange = useCallback((agentKey: string, seated: boolean) => {
     setSeatedMap((prev) => (prev[agentKey] === seated ? prev : { ...prev, [agentKey]: seated }));
   }, []);
 
   const agentsRef = useRef<AgentInfo[]>(agents);
+  const selectedAgentKeyRef = useRef<string | null>(selectedAgentKey);
+  const recommendedAgentKeyRef = useRef<string | null>(recommendedAgentKey);
+  const activeSeatGoalsRef = useRef<Record<string, BotOverrideGoal>>({});
   const onNearbyRef = useRef(onNearbyAgentChange);
   const onSelectRef = useRef(onSelectAgent);
   const seatedSeatRef = useRef<SeatSpec | null>(seatedSeat);
@@ -611,6 +718,12 @@ function OfficeSceneContent({
   useEffect(() => {
     agentsRef.current = agents;
   }, [agents]);
+  useEffect(() => {
+    selectedAgentKeyRef.current = selectedAgentKey;
+  }, [selectedAgentKey]);
+  useEffect(() => {
+    recommendedAgentKeyRef.current = recommendedAgentKey;
+  }, [recommendedAgentKey]);
   useEffect(() => {
     onMouseLookRef.current = onMouseLookChange;
     onStandUpRef.current = onStandUp;
@@ -644,11 +757,11 @@ function OfficeSceneContent({
       playerRef.current.z = seatedSeat.pos[2];
       playerRef.current.yaw = seatedSeat.yaw;
       playerRef.current.moving = false;
-    } else if (prev && prev.roomKey === "presentation") {
-      // Step cleanly out into the open walkway behind the sofa so player is never trapped inside bench colliders
-      const clearZ = prev.pos[2] + 0.79;
-      playerRef.current.x = prev.pos[0];
-      playerRef.current.z = clearZ;
+    } else if (prev) {
+      // Step cleanly out clear of the chair or sofa bench so the founder is never trapped in colliders
+      const [exitX, exitZ] = getSeatExitPos(prev);
+      playerRef.current.x = exitX;
+      playerRef.current.z = exitZ;
       playerRef.current.moving = false;
     }
   }, [seatedSeat]);
@@ -813,9 +926,11 @@ function OfficeSceneContent({
     if (!focusRoomKey) return;
     const room = ROOM_MAP[focusRoomKey];
     if (room) {
-      const [rx, rz] = resolveWallCollision(room.center[0], room.center[2] + 2.2, room.center[0], room.center[2]);
+      playerPathRef.current = [];
+      const [rx, rz] = resolveWallCollision(room.center[0], room.center[2] + 2.2, room.center[0], room.center[2], 0.42, getBotCircles());
       playerRef.current.x = rx;
       playerRef.current.z = rz;
+      playerRef.current.moving = false;
     }
   }, [focusRoomKey]);
 
@@ -847,10 +962,9 @@ function OfficeSceneContent({
       p.moving = false;
     } else if (mx !== 0 || mz !== 0) {
       if (activeSeat) {
-        if (activeSeat.roomKey === "presentation") {
-          p.x = activeSeat.pos[0];
-          p.z = activeSeat.pos[2] + 0.79;
-        }
+        const [exitX, exitZ] = getSeatExitPos(activeSeat);
+        p.x = exitX;
+        p.z = exitZ;
         seatedSeatRef.current = null;
         onStandUpRef.current?.();
       }
@@ -867,7 +981,7 @@ function OfficeSceneContent({
       const speed = 7.5;
       const desiredX = p.x + wx * speed * dt;
       const desiredZ = p.z + wz * speed * dt;
-      const [nx, nz] = resolveWallCollision(desiredX, desiredZ, p.x, p.z, 0.42);
+      const [nx, nz] = resolveWallCollision(desiredX, desiredZ, p.x, p.z, 0.42, getBotCircles());
       p.moving = Math.hypot(nx - p.x, nz - p.z) > 0.001;
       p.x = nx;
       p.z = nz;
@@ -887,7 +1001,7 @@ function OfficeSceneContent({
       const speed = 7.2;
       if (dist > 0.05) {
         const step = Math.min(speed * dt, dist);
-        const [nx, nz] = resolveWallCollision(p.x + (dx / dist) * step, p.z + (dz / dist) * step, p.x, p.z, 0.42);
+        const [nx, nz] = resolveWallCollision(p.x + (dx / dist) * step, p.z + (dz / dist) * step, p.x, p.z, 0.42, getBotCircles());
         p.moving = Math.hypot(nx - p.x, nz - p.z) > 0.001;
         p.x = nx;
         p.z = nz;
@@ -920,20 +1034,95 @@ function OfficeSceneContent({
       onRoomChange(room);
     }
 
-    // Live proximity detection for ANY of the 13 bots
-    let closestAgent: AgentInfo | null = null;
-    let closestDist = 4.6;
+    // Stable proximity detection with hysteresis, cooldown & tie-breaking:
+    // prevents Siva <-> Sarika (and other equidistant desk pairs) from ping-ponging
+    // when a bot steps sideways out of a chair to greet the founder.
+    const ENTER_DIST = 4.25;
+    const KEEP_DIST = 5.05;
+    const SWITCH_MARGIN = 0.85;
+    const SWITCH_COOLDOWN_MS = 450;
+    const nowMs = performance.now();
+
+    const anchorDist = (ag: AgentInfo) => {
+      const live = liveBotPosRef.current[ag.agent_key];
+      const hasOverride = Boolean(activeSeatGoalsRef.current[ag.agent_key]);
+      const bx = hasOverride && live ? live.x : ag.target_pos[0];
+      const bz = hasOverride && live ? live.z : ag.target_pos[2];
+      return Math.hypot(bx - p.x, bz - p.z);
+    };
+
+    const currentNearbyAg = lastNearbyRef.current
+      ? agentsRef.current.find((a) => a.agent_key === lastNearbyRef.current) || null
+      : null;
+    const currentDist = currentNearbyAg ? anchorDist(currentNearbyAg) : Infinity;
+
+    let bestAgent: AgentInfo | null = null;
+    let bestScore = Infinity;
+    let bestDist = Infinity;
+    const recKey = recommendedAgentKeyRef.current;
+
     for (const ag of agentsRef.current) {
-      const d = Math.hypot(ag.target_pos[0] - p.x, ag.target_pos[2] - p.z);
-      if (d < closestDist) {
-        closestDist = d;
-        closestAgent = ag;
+      const d = anchorDist(ag);
+      if (d >= ENTER_DIST) continue;
+      const tieBonus =
+        ag.agent_key === lastNearbyRef.current
+          ? -0.25
+          : ag.agent_key === recKey
+            ? -0.18
+            : 0;
+      const score = d + tieBonus;
+      if (score < bestScore) {
+        bestScore = score;
+        bestDist = d;
+        bestAgent = ag;
       }
     }
-    const nk = closestAgent?.agent_key || "";
+
+    let nextNearby: AgentInfo | null = currentNearbyAg;
+    if (!currentNearbyAg || currentDist > KEEP_DIST) {
+      nextNearby = bestAgent;
+    } else if (
+      bestAgent &&
+      bestAgent.agent_key !== currentNearbyAg.agent_key &&
+      bestDist < currentDist - SWITCH_MARGIN &&
+      nowMs - lastNearbySwitchAtRef.current >= SWITCH_COOLDOWN_MS
+    ) {
+      nextNearby = bestAgent;
+    }
+
+    const nk = nextNearby?.agent_key || "";
     if (nk !== lastNearbyRef.current) {
       lastNearbyRef.current = nk;
-      onNearbyRef.current(closestAgent);
+      lastNearbySwitchAtRef.current = nowMs;
+      onNearbyRef.current(nextNearby);
+    }
+
+    // Mutual face-to-face eye contact: when standing idle beside the locked nearby/selected bot,
+    // smoothly rotate the founder body & head to face them with a small dead-zone against micro-jitter.
+    const focusKey = selectedAgentKeyRef.current;
+    const focusAg = focusKey
+      ? agentsRef.current.find((a) => a.agent_key === focusKey) || null
+      : nextNearby;
+    if (!p.moving && !activeSeat && focusAg) {
+      const live = liveBotPosRef.current[focusAg.agent_key];
+      const bx = live ? live.x : focusAg.target_pos[0];
+      const bz = live ? live.z : focusAg.target_pos[2];
+      const dx = bx - p.x;
+      const dz = bz - p.z;
+      const fDist = Math.hypot(dx, dz);
+      const maxFaceDist = focusKey ? 7.5 : 5.05;
+      if (fDist > 0.35 && fDist < maxFaceDist) {
+        const desiredYaw = Math.atan2(dx, dz);
+        const yDiff = Math.atan2(Math.sin(desiredYaw - p.yaw), Math.cos(desiredYaw - p.yaw));
+        if (Math.abs(yDiff) > 0.03) {
+          p.yaw += yDiff * Math.min(1, 7.5 * dt);
+        }
+        playerLookYawRef.current = THREE.MathUtils.clamp(yDiff, -0.58, 0.58);
+      } else {
+        playerLookYawRef.current = 0;
+      }
+    } else {
+      playerLookYawRef.current = 0;
     }
 
     // Frame-rate independent smooth camera (Theater Audience POV / Overview / Close-Up / First-Person)
@@ -1107,9 +1296,110 @@ function OfficeSceneContent({
     return { goals, speakerSeatId, speakerColor };
   }, [conferenceGathering, conferenceActive, seatedSeat, agents, conferenceSpeakerKey]);
 
+  const [coffeeTarget, setCoffeeTarget] = useState<{ x: number; z: number; yaw: number }>({
+    x: -2.2,
+    z: -13.5,
+    yaw: 0,
+  });
+
+  useEffect(() => {
+    if (coffeePhase !== "delivering") return;
+    const px = playerRef.current.x;
+    const pz = playerRef.current.z;
+    const inCabin = px >= -5.5 && px <= 5.5 && pz >= -18.5 && pz <= -9.5;
+    if (inCabin) {
+      // Walk from the Espresso Bar straight up to ~1.05m beside the founder and face them!
+      const dx = px - -4.16;
+      const dz = pz - -13.35;
+      const dist = Math.hypot(dx, dz) || 1;
+      const stopDist = Math.max(0.4, dist - 1.05);
+      const tx = THREE.MathUtils.clamp(-4.16 + (dx / dist) * stopDist, -4.4, 4.4);
+      const tz = THREE.MathUtils.clamp(-13.35 + (dz / dist) * stopDist, -16.8, -10.6);
+      setCoffeeTarget({ x: tx, z: tz, yaw: Math.atan2(px - tx, pz - tz) });
+    } else {
+      setCoffeeTarget({ x: -3.2, z: -13.35, yaw: Math.PI / 2 });
+    }
+  }, [coffeePhase]);
+
+  const lastTossReqRef = useRef(tossRequestSeq);
+  useEffect(() => {
+    if (tossRequestSeq === lastTossReqRef.current) return;
+    lastTossReqRef.current = tossRequestSeq;
+    const p = playerRef.current;
+    // Toss cleanly into the nearest hall's dustbin
+    let nearest = OFFICE_ROOMS[0];
+    let bestD = Infinity;
+    for (const r of OFFICE_ROOMS) {
+      const d = Math.hypot(r.center[0] - p.x, r.center[2] - p.z);
+      if (d < bestD) {
+        bestD = d;
+        nearest = r;
+      }
+    }
+    if (nearest) {
+      onBinClick?.(nearest, [p.x, 0, p.z]);
+    }
+  }, [tossRequestSeq, onBinClick]);
+
+  // Real choreographed coffee service & celebration reactions in the CEO Cabin
+  const coffeeActionGoals = useMemo<Record<string, BotOverrideGoal>>(() => {
+    const goals: Record<string, BotOverrideGoal> = {};
+    if (conferenceGathering || conferenceActive || presentationGathering || presentationZooming || presentationActive) {
+      return goals;
+    }
+    if (coffeePhase === "to_bar") {
+      goals.ceo = {
+        x: -4.16,
+        y: 0,
+        z: -13.35,
+        yaw: -Math.PI / 2,
+        seated: false,
+        holdingProp: "none",
+        servingAction: "none",
+      };
+    } else if (coffeePhase === "brewing") {
+      goals.ceo = {
+        x: -4.16,
+        y: 0,
+        z: -13.35,
+        yaw: -Math.PI / 2,
+        seated: false,
+        holdingProp: "none",
+        servingAction: "brew",
+      };
+    } else if (coffeePhase === "delivering") {
+      goals.ceo = {
+        x: coffeeTarget.x,
+        y: 0,
+        z: coffeeTarget.z,
+        yaw: coffeeTarget.yaw,
+        seated: false,
+        holdingProp: "coffee",
+        servingAction: "offer",
+      };
+    } else if (activeProp === "celebrate") {
+      goals.ceo = { x: -1.67, y: 0, z: -14.98, yaw: 0, seated: false, servingAction: "cheer" };
+      goals.cofounder = { x: 1.67, y: 0, z: -14.98, yaw: 0, seated: false, servingAction: "cheer" };
+    }
+    return goals;
+  }, [
+    coffeePhase,
+    coffeeTarget,
+    activeProp,
+    conferenceGathering,
+    conferenceActive,
+    presentationGathering,
+    presentationZooming,
+    presentationActive,
+  ]);
+
   const activeSeatGoals = useMemo<Record<string, BotOverrideGoal>>(() => {
-    return { ...confSeatsInfo.goals, ...presGoals };
-  }, [confSeatsInfo.goals, presGoals]);
+    return { ...coffeeActionGoals, ...confSeatsInfo.goals, ...presGoals };
+  }, [coffeeActionGoals, confSeatsInfo.goals, presGoals]);
+
+  useEffect(() => {
+    activeSeatGoalsRef.current = activeSeatGoals;
+  }, [activeSeatGoals]);
 
   const conferenceLive = conferenceGathering || conferenceActive;
 
@@ -1166,15 +1456,14 @@ function OfficeSceneContent({
           }
           if (seatedSeatRef.current) {
             const seat = seatedSeatRef.current;
-            if (seat.roomKey === "presentation") {
-              playerRef.current.x = seat.pos[0];
-              playerRef.current.z = seat.pos[2] + 0.79;
-            }
+            const [exitX, exitZ] = getSeatExitPos(seat);
+            playerRef.current.x = exitX;
+            playerRef.current.z = exitZ;
             seatedSeatRef.current = null;
             onStandUpRef.current?.();
           }
           const pt = e.point;
-          const [tx, tz] = resolveWallCollision(pt.x, pt.z, playerRef.current.x, playerRef.current.z, 0.45);
+          const [tx, tz] = resolveWallCollision(pt.x, pt.z, playerRef.current.x, playerRef.current.z, 0.45, getBotCircles());
           playerPathRef.current = computePath(playerRef.current.x, playerRef.current.z, tx, tz);
         }}
       >
@@ -1203,13 +1492,18 @@ function OfficeSceneContent({
         />
       ))}
 
-      {/* Lived-in Interior Props (rugs, CEO Cabin lounge sofa/table, clickable conference & presentation seats, plants) */}
+      {/* Lived-in Interior Props (rugs, CEO Cabin lounge sofa/table, espresso bar, dustbins in all 10 halls, clickable seats, plants) */}
       <OfficeProps3D
         rooms={OFFICE_ROOMS}
         seatedSeatId={seatedSeat?.id || null}
         conferenceSpeakerSeatId={confSeatsInfo.speakerSeatId}
         conferenceSpeakerColor={confSeatsInfo.speakerColor}
+        espressoBrewing={coffeePhase === "brewing"}
+        binCounts={binCounts}
+        tossEvent={tossEvent}
         onSeatClick={onSeatClick}
+        onServeCoffee={onServeCoffee}
+        onBinClick={(room) => onBinClick?.(room, [playerRef.current.x, 0, playerRef.current.z])}
       />
 
       {/* Live Animated 3D Handoff Beams (lead -> reviewer) */}
@@ -1228,22 +1522,46 @@ function OfficeSceneContent({
         );
       })}
 
-      {/* Fully assembled ergonomic workstations: desks, dual live CanvasTexture displays, PCs, peripherals & auto-tucking chairs */}
-      {agents.map((ag) => (
-        <Workstation3D
-          key={`desk-${ag.agent_key}`}
-          position={[ag.desk_pos[0], 0, ag.desk_pos[2] - 0.85]}
-          agentKey={ag.agent_key}
-          accentColor={ag.accent_color}
-          active={ag.state === "WORKING" || ag.state === "TESTING" || ag.state === "COLLABORATING" || ag.state === "PLANNING"}
-          occupied={seatedMap[ag.agent_key] ?? true}
-        />
-      ))}
+      {/* Flagship Monolithic Dual Leadership Desk inside CEO Cabin (Siva & Sarika share ONE panoramic command PC!) */}
+      <ExecutiveDualDesk3D
+        position={[0, 0, -16.35]}
+        active={agents.some(
+          (a) =>
+            (a.agent_key === "ceo" || a.agent_key === "cofounder") &&
+            (a.state === "WORKING" || a.state === "COLLABORATING" || a.state === "PLANNING" || a.state === "IN_MEETING")
+        )}
+        occupiedLeft={seatedMap.ceo ?? true}
+        occupiedRight={seatedMap.cofounder ?? true}
+      />
+
+      {/* Fully assembled ergonomic workstations for the remaining 11 specialists */}
+      {agents
+        .filter((ag) => ag.agent_key !== "ceo" && ag.agent_key !== "cofounder")
+        .map((ag) => (
+          <Workstation3D
+            key={`desk-${ag.agent_key}`}
+            position={[ag.desk_pos[0], 0, ag.desk_pos[2] - 0.85]}
+            agentKey={ag.agent_key}
+            accentColor={ag.accent_color}
+            active={ag.state === "WORKING" || ag.state === "TESTING" || ag.state === "COLLABORATING" || ag.state === "PLANNING"}
+            occupied={seatedMap[ag.agent_key] ?? true}
+          />
+        ))}
 
       {/* 13 Live Backend-Driven AI Employee Characters */}
       {agents.map((ag) => {
         const activeBeam = handoffBeams.find((b) => b.fromKey === ag.agent_key);
         const targetAg = activeBeam ? agents.find((a) => a.agent_key === activeBeam.toKey) : null;
+        const coffeeBubble =
+          ag.agent_key === "ceo"
+            ? coffeePhase === "to_bar"
+              ? "Grabbing a fresh espresso!"
+              : coffeePhase === "brewing"
+                ? "Brewing fresh espresso…"
+                : coffeePhase === "delivering"
+                  ? "Here you go! Hot espresso"
+                  : null
+            : null;
         return (
           <AgentCharacter
             key={ag.agent_key}
@@ -1251,14 +1569,32 @@ function OfficeSceneContent({
             selected={selectedAgentKey === ag.agent_key}
             nearby={nearbyAgentKey === ag.agent_key}
             recommended={recommendedAgentKey === ag.agent_key}
-            speechBubble={targetAg ? `Handing off → ${targetAg.name.split(" ")[0]}` : null}
+            speechBubble={coffeeBubble || (targetAg ? `Handing off → ${targetAg.name.split(" ")[0]}` : null)}
             overrideGoal={activeSeatGoals[ag.agent_key] || null}
             playerPosRef={playerRef}
+            liveBotPosRef={liveBotPosRef}
             onSelect={onSelectAgent}
             onSeatedChange={handleSeatedChange}
           />
         );
       })}
+
+      {/* Live Ground-Plane Conversation Link between Founder and active/nearby specialist */}
+      {(() => {
+        const linkKey = selectedAgentKey || nearbyAgentKey;
+        const linkAgent = linkKey ? agents.find((a) => a.agent_key === linkKey) : null;
+        if (!linkAgent) return null;
+        return (
+          <ConversationLink3D
+            playerPosRef={playerRef}
+            liveBotPosRef={liveBotPosRef}
+            agentKey={linkAgent.agent_key}
+            fallbackPos={linkAgent.target_pos}
+            color={linkAgent.accent_color}
+            activeChat={selectedAgentKey === linkAgent.agent_key}
+          />
+        );
+      })()}
 
       {/* Human Founder Avatar (hidden in First-Person inside-sim view, shown while seated before zoom-in) */}
       <PlayerAvatar
@@ -1267,6 +1603,12 @@ function OfficeSceneContent({
         seated={Boolean(seatedSeat)}
         seatY={seatedSeat?.roomKey === "presentation" ? 0.06 : 0}
         handRaised={handRaised}
+        activeProp={activeProp}
+        propBadge={propBadge}
+        actionSeq={actionSeq}
+        attentive={Boolean(nearbyAgentKey && !selectedAgentKey)}
+        talking={Boolean(selectedAgentKey)}
+        lookYawRef={playerLookYawRef}
       />
     </>
   );

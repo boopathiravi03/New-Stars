@@ -37,7 +37,7 @@ AGENTS_CATALOG: list[dict] = [
         "role_description": "Coordinates all employees, manages the roadmap, delegates tasks and communicates with the human founder.",
         "accent_color": "#A855F7",
         "home_room": "reception",
-        "desk_pos": [-2.1, 0.0, -15.5],
+        "desk_pos": [-1.05, 0.0, -15.5],
         "permissions": ["orchestrate", "delegate", "schedule_meeting", "summarize"],
     },
     {
@@ -47,7 +47,7 @@ AGENTS_CATALOG: list[dict] = [
         "role_description": "Partners with the CEO inside the CEO cabin to sharpen product vision, align stakeholders, and guide every milestone.",
         "accent_color": "#EC4899",
         "home_room": "reception",
-        "desk_pos": [2.1, 0.0, -15.5],
+        "desk_pos": [1.05, 0.0, -15.5],
         "permissions": ["orchestrate", "align_vision", "review_milestones", "summarize"],
     },
     {

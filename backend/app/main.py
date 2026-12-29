@@ -72,6 +72,7 @@ from .schemas import (
 )
 from .services import orchestrator
 from .services.blackboard import format_blackboard_context, get_agent_blackboard_slice, get_blackboard_packets
+from .bot_scripts.story_moments import detect_story_moment
 from .services.guardrails import GUARDRAIL_PROMPT_BLOCK, check_input_guardrail, sanitize_output_text
 from .services.llm_provider import llm_provider
 from .services.memory import build_memory_context, build_reflections, retrieve_memories
@@ -1132,8 +1133,20 @@ async def _chat_with_agent_impl(
     )
     # Check input guardrail & prerequisite flow gate BEFORE executing any real-time action!
     guardrail_verdict = check_input_guardrail(user_msg, agent.name, agent.role_title, project.name)
+    story = detect_story_moment(user_msg, agent.name, project.name, project.idea_text or project.tagline or "") if guardrail_verdict.allowed else None
     gate = evaluate_bot_gate(agent_key, **_load_gate_inputs(db, project))
-    if not guardrail_verdict.allowed or gate.get("is_blocked"):
+    if not guardrail_verdict.allowed:
+        executed_action = None
+    elif story is not None:
+        executed_action = {
+            "type": "story_moment",
+            "summary": story.action_summary,
+            "moment_id": story.moment_id,
+            "title": story.title,
+            "badge": story.badge,
+            "prop": story.prop,
+        }
+    elif gate.get("is_blocked"):
         executed_action = None
     else:
         executed_action = await execute_bot_realtime_action(db, project, agent, user_msg)
@@ -1205,7 +1218,10 @@ async def _chat_with_agent_impl(
         gate_info=gate,
     )
 
-    if executed_action and executed_action.get("type") in {"sdlc_script_executed", "team_assembled", "handoff", "task_created"}:
+    if story is not None:
+        reply_text = f"{story.reply_addon}\n\n**Live in Office:** {story.action_summary}"
+        suggestions = story.suggestions
+    elif executed_action and executed_action.get("type") in {"sdlc_script_executed", "team_assembled", "handoff", "task_created"}:
         reply_text = f"{reply_text}\n\n**Executed live:** {executed_action['summary']}"
 
     agent_log = AgentExecutionLog(

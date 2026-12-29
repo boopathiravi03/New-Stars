@@ -303,6 +303,10 @@ export interface TeamTopologyInfo {
 export interface ExecutedActionInfo {
   type: string;
   summary: string;
+  moment_id?: string;
+  title?: string;
+  badge?: string;
+  prop?: "none" | "coffee" | "notebook" | "celebrate" | "focus";
   topology_label?: string;
   steps_count?: number;
   core_keys?: string[];

@@ -88,6 +88,8 @@ flowchart LR
 | :--- | :--- | :--- |
 | `W` `A` `S` `D` or Arrow Keys | Walk / move inside the 3D office (walls enforce sliding collision) | Play Mode |
 | `E` | Talk directly to the nearest AI specialist | Play Mode |
+| `F` | Sit down / stand up in Conference Hall or Presentation Room | Play Mode |
+| `G` | Put empty coffee cup or paper waste into the nearest hall's dual recycling dustbin | Play Mode |
 | **`V`** | Cycle camera view (`Overview → Close-Up → First-Person → Normal Overview`) | Play Mode (3D) |
 | **`1`** | Jump directly to **Overview** camera | Play Mode (3D) |
 | **`2`** | Jump directly to **Close-Up** camera | Play Mode (3D) |

@@ -13,6 +13,7 @@ import {
   stopAgentSpeech,
   type VoiceOverride,
 } from "../voiceManager";
+import type { FounderProp } from "./BoyAvatar3D";
 import BotActionWidget from "./BotActionWidget";
 
 interface ChatMessage {
@@ -34,6 +35,7 @@ interface AgentChatDrawerProps {
   onSwitchAgent: (agent: AgentInfo) => void;
   onGoToNextAgent?: (agent: AgentInfo, roomKey: string) => void;
   onActionExecuted?: () => void;
+  onStoryMoment?: (prop: FounderProp, badge: string, title: string) => void;
   onClose: () => void;
   onOpenControl: () => void;
   onOpenCharacterStudio?: (agent: AgentInfo) => void;
@@ -105,6 +107,7 @@ export default function AgentChatDrawer({
   onSwitchAgent,
   onGoToNextAgent,
   onActionExecuted,
+  onStoryMoment,
   onClose,
   onOpenControl,
   onOpenCharacterStudio,
@@ -325,7 +328,16 @@ export default function AgentChatDrawer({
       }
       if (res.executed_action) {
         setLastAction(res.executed_action);
-        if (res.executed_action.type !== "suggest_handoff") {
+        if (
+          res.executed_action.type === "story_moment" &&
+          res.executed_action.prop
+        ) {
+          onStoryMoment?.(
+            res.executed_action.prop,
+            res.executed_action.badge || "",
+            res.executed_action.title || ""
+          );
+        } else if (res.executed_action.type !== "suggest_handoff") {
           onActionExecuted?.();
         }
       } else if (res.gate?.is_done) {

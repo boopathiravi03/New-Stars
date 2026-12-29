@@ -8,6 +8,16 @@ import {
   getStoredUser,
   openProjectSocket,
 } from "../newstars-game/api";
+import {
+  playBinTossSfx,
+  playCelebrateSfx,
+  playEspressoBrewSfx,
+  playFocusSfx,
+  playNotebookSfx,
+  playSipSfx,
+} from "../newstars-game/actionAudio";
+import { getDustbinWorldPos, type BinCounts, type WasteTossEvent } from "../newstars-game/components/OfficeProps3D";
+import type { FounderProp } from "../newstars-game/components/BoyAvatar3D";
 import AuthModal from "../newstars-game/components/AuthModal";
 import AgentChatDrawer from "../newstars-game/components/AgentChatDrawer";
 import ApprovalGateCard from "../newstars-game/components/ApprovalGateCard";
@@ -19,7 +29,7 @@ import MobileTouchControls from "../newstars-game/components/MobileTouchControls
 import Office2DFallback from "../newstars-game/components/Office2DFallback";
 import OfficeFlowDock from "../newstars-game/components/OfficeFlowDock";
 import StudioExtrasModal from "../newstars-game/components/StudioExtrasModal";
-import VirtualOffice3D, { type CameraViewMode, type HandoffBeamEvent } from "../newstars-game/components/VirtualOffice3D";
+import VirtualOffice3D, { type CameraViewMode, type CoffeeActionPhase, type HandoffBeamEvent } from "../newstars-game/components/VirtualOffice3D";
 import { OFFICE_ROOMS, SEAT_DEFS, type RoomSpec, type SeatSpec } from "../newstars-game/rooms";
 import type { AgentInfo, AuthUser, ProjectSnapshot, ProjectSummary } from "../newstars-game/types";
 
@@ -61,8 +71,134 @@ export default function AnimationGame() {
   const [conferenceOpen, setConferenceOpen] = useState(false);
   const [conferenceSpeakerKey, setConferenceSpeakerKey] = useState("ceo");
   const [handRaised, setHandRaised] = useState(false);
+  const [activeProp, setActiveProp] = useState<FounderProp>("none");
+  const [propBadge, setPropBadge] = useState("");
+  const [actionSeq, setActionSeq] = useState(0);
+  const [coffeePhase, setCoffeePhase] = useState<CoffeeActionPhase>("idle");
+  const [coffeeStatus, setCoffeeStatus] = useState("");
+  const [binCounts, setBinCounts] = useState<Record<string, BinCounts>>({});
+  const [tossEvent, setTossEvent] = useState<WasteTossEvent | null>(null);
+  const [tossRequestSeq, setTossRequestSeq] = useState(0);
   const zoomTimerRef = useRef<number>(0);
   const confTimerRef = useRef<number>(0);
+  const propBadgeTimerRef = useRef<number>(0);
+  const propAutoClearRef = useRef<number>(0);
+  const coffeeTimersRef = useRef<number[]>([]);
+  const tossTimerRef = useRef<number>(0);
+
+  const clearCoffeeTimers = useCallback(() => {
+    coffeeTimersRef.current.forEach((id) => window.clearTimeout(id));
+    coffeeTimersRef.current = [];
+  }, []);
+
+  const showTransientBadge = useCallback((badge: string, ms = 5500) => {
+    window.clearTimeout(propBadgeTimerRef.current);
+    setPropBadge(badge);
+    if (badge) {
+      propBadgeTimerRef.current = window.setTimeout(() => setPropBadge(""), ms);
+    }
+  }, []);
+
+  const triggerSipAction = useCallback(() => {
+    playSipSfx();
+    setActionSeq((n) => n + 1);
+    showTransientBadge("Mmm! Fresh espresso sip", 2600);
+  }, [showTransientBadge]);
+
+  const handleBinToss = useCallback(
+    (room: RoomSpec, fromPos: [number, number, number]) => {
+      const kind: "cup" | "paper" = activeProp === "coffee" ? "cup" : "paper";
+      const targetPos = getDustbinWorldPos(room, kind);
+      playBinTossSfx(kind);
+      window.clearTimeout(tossTimerRef.current);
+      if (kind === "cup") {
+        setActiveProp("none");
+      }
+      setTossEvent({
+        id: `toss-${Date.now()}`,
+        roomKey: room.key,
+        kind,
+        fromPos,
+        targetPos,
+        createdAt: Date.now(),
+      });
+      showTransientBadge(
+        kind === "cup"
+          ? `Coffee cup tossed in ${room.shortTitle} bin!`
+          : `Paper recycled in ${room.shortTitle} bin!`,
+        3200
+      );
+      tossTimerRef.current = window.setTimeout(() => {
+        setBinCounts((prev) => {
+          const cur = prev[room.key] || { paper: 0, cups: 0 };
+          return {
+            ...prev,
+            [room.key]:
+              kind === "cup"
+                ? { ...cur, cups: cur.cups + 1 }
+                : { ...cur, paper: cur.paper + 1 },
+          };
+        });
+        setTossEvent(null);
+      }, 620);
+    },
+    [activeProp, showTransientBadge]
+  );
+
+  const triggerStoryProp = useCallback(
+    (prop: FounderProp, badge: string) => {
+      clearCoffeeTimers();
+      window.clearTimeout(propAutoClearRef.current);
+
+      if (prop === "coffee") {
+        // Real 4-step barista action: Siva walks to Espresso Bar -> brews with pour/steam/SFX -> carries & offers -> founder receives & takes a full sip!
+        setActiveProp("none");
+        setCoffeePhase("to_bar");
+        setCoffeeStatus("Siva is walking to the Espresso Bar…");
+        showTransientBadge("Fresh coffee ordered!", 2000);
+
+        const t1 = window.setTimeout(() => {
+          setCoffeePhase("brewing");
+          setCoffeeStatus("Brewing fresh house espresso…");
+          playEspressoBrewSfx();
+        }, 1450);
+
+        const t2 = window.setTimeout(() => {
+          setCoffeePhase("delivering");
+          setCoffeeStatus("Siva is bringing your hot espresso!");
+        }, 3150);
+
+        const t3 = window.setTimeout(() => {
+          setCoffeePhase("idle");
+          setCoffeeStatus("");
+          setActiveProp("coffee");
+          setActionSeq((n) => n + 1);
+          playSipSfx();
+          showTransientBadge(badge || "Fresh Espresso Served · Enjoy!", 5500);
+        }, 4650);
+
+        coffeeTimersRef.current = [t1, t2, t3];
+        return;
+      }
+
+      setCoffeePhase("idle");
+      setCoffeeStatus("");
+      if (prop !== "none") {
+        setActiveProp(prop);
+        setActionSeq((n) => n + 1);
+      }
+      if (prop === "celebrate") {
+        playCelebrateSfx();
+        propAutoClearRef.current = window.setTimeout(() => setActiveProp("none"), 6500);
+      } else if (prop === "notebook") {
+        playNotebookSfx();
+      } else if (prop === "focus") {
+        playFocusSfx();
+      }
+      showTransientBadge(badge, 5500);
+    },
+    [clearCoffeeTimers, showTransientBadge]
+  );
   const [nearbyAgent, setNearbyAgent] = useState<AgentInfo | null>(null);
   const [handoffBeams, setHandoffBeams] = useState<HandoffBeamEvent[]>([]);
   const [currentRoom, setCurrentRoom] = useState<RoomSpec | null>(OFFICE_ROOMS[0]);
@@ -262,10 +398,14 @@ export default function AnimationGame() {
     return () => {
       window.clearTimeout(zoomTimerRef.current);
       window.clearTimeout(confTimerRef.current);
+      window.clearTimeout(propBadgeTimerRef.current);
+      window.clearTimeout(propAutoClearRef.current);
+      window.clearTimeout(tossTimerRef.current);
+      clearCoffeeTimers();
     };
-  }, []);
+  }, [clearCoffeeTimers]);
 
-  // [F] shortcut to sit down / stand up, [Enter] to confirm Presentation or Conference Roundtable prompt
+  // [F] sit/stand, [G] put waste/cup in nearest hall dustbin, [Enter] confirm room prompt
   useEffect(() => {
     const onSitKey = (e: KeyboardEvent) => {
       if (presentationOpen || presentationZooming || conferenceOpen || conferenceGathering || mode !== "play") return;
@@ -281,9 +421,15 @@ export default function AnimationGame() {
         startConferenceRoundtable();
         return;
       }
-      if (e.key.toLowerCase() === "f" && (currentRoom?.key === "conference" || currentRoom?.key === "presentation")) {
+      const key = e.key.toLowerCase();
+      if (key === "f" && (currentRoom?.key === "conference" || currentRoom?.key === "presentation")) {
         e.preventDefault();
         toggleSitInRoom(currentRoom.key);
+        return;
+      }
+      if (key === "g" && (currentRoom || activeProp === "coffee" || activeProp === "notebook")) {
+        e.preventDefault();
+        setTossRequestSeq((n) => n + 1);
       }
     };
     window.addEventListener("keydown", onSitKey);
@@ -295,6 +441,7 @@ export default function AnimationGame() {
     conferenceGathering,
     mode,
     currentRoom,
+    activeProp,
     askStartPresentation,
     askStartConference,
     seatedSeat,
@@ -534,7 +681,7 @@ export default function AnimationGame() {
 
   const goToAndTalk = (ag: AgentInfo, roomKey?: string) => {
     setFocusRoomKey(roomKey || ag.current_room);
-    setSelectedAgent(ag);
+    openAgentChat(ag);
     setMode("play");
     window.setTimeout(() => setFocusRoomKey(null), 150);
   };
@@ -835,6 +982,13 @@ export default function AnimationGame() {
                     virtualKeysRef={virtualKeysRef}
                     seatedSeat={seatedSeat}
                     handRaised={handRaised}
+                    activeProp={activeProp}
+                    propBadge={propBadge}
+                    actionSeq={actionSeq}
+                    coffeePhase={coffeePhase}
+                    binCounts={binCounts}
+                    tossEvent={tossEvent}
+                    tossRequestSeq={tossRequestSeq}
                     presentationGathering={presentationGathering}
                     presentationActive={presentationOpen}
                     presentationZooming={presentationZooming}
@@ -848,6 +1002,10 @@ export default function AnimationGame() {
                     onRoomChange={setCurrentRoom}
                     onSeatClick={handleSeatClick}
                     onStandUp={handleStandUp}
+                    onServeCoffee={() =>
+                      triggerStoryProp("coffee", "Fresh Espresso Served · Ready to Build")
+                    }
+                    onBinClick={handleBinToss}
                   />
                 </Suspense>
               </WebGLGuard>
@@ -856,7 +1014,7 @@ export default function AnimationGame() {
                 agents={snapshot.agents}
                 selectedAgentKey={selectedAgent?.agent_key || null}
                 activeStageRoom={activeStageRoom}
-                onSelectAgent={(ag) => setSelectedAgent(ag)}
+                onSelectAgent={(ag) => openAgentChat(ag)}
                 onJumpRoom={handleJumpRoom}
               />
             )}
@@ -1035,7 +1193,7 @@ export default function AnimationGame() {
                 {primaryTalkBot && (
                   <button
                     type="button"
-                    onClick={() => setSelectedAgent(primaryTalkBot)}
+                    onClick={() => openAgentChat(primaryTalkBot)}
                     style={{
                       padding: "0.4rem 0.78rem",
                       borderRadius: "5px",
@@ -1135,6 +1293,158 @@ export default function AnimationGame() {
                 >
                   Controls →
                 </button>
+                {activeProp === "coffee" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={triggerSipAction}
+                      style={{
+                        padding: "0.4rem 0.68rem",
+                        borderRadius: "5px",
+                        border: "1px solid rgba(251, 191, 36, 0.75)",
+                        background: "linear-gradient(90deg, rgba(217, 119, 6, 0.35), rgba(245, 158, 11, 0.25))",
+                        color: "#FEF3C7",
+                        fontSize: "0.6rem",
+                        fontWeight: 900,
+                        letterSpacing: "0.06em",
+                        textTransform: "uppercase",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Sip Coffee
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerStoryProp("coffee", "Fresh Espresso Served · Enjoy!")}
+                      style={{
+                        padding: "0.4rem 0.68rem",
+                        borderRadius: "5px",
+                        border: "1px solid rgba(255, 255, 255, 0.22)",
+                        background: "rgba(255, 255, 255, 0.06)",
+                        color: "#E4E4E7",
+                        fontSize: "0.6rem",
+                        fontWeight: 700,
+                        letterSpacing: "0.06em",
+                        textTransform: "uppercase",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Brew Again
+                    </button>
+                  </>
+                )}
+                {activeProp === "notebook" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playNotebookSfx();
+                      setActionSeq((n) => n + 1);
+                      showTransientBadge("Jotted down a note!", 2400);
+                    }}
+                    style={{
+                      padding: "0.4rem 0.68rem",
+                      borderRadius: "5px",
+                      border: "1px solid rgba(96, 165, 250, 0.7)",
+                      background: "rgba(37, 99, 235, 0.24)",
+                      color: "#DBEAFE",
+                      fontSize: "0.6rem",
+                      fontWeight: 800,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Take Note
+                  </button>
+                )}
+                {activeProp === "celebrate" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playCelebrateSfx();
+                      setActionSeq((n) => n + 1);
+                      showTransientBadge("Cheers! Launch Spirit", 3000);
+                    }}
+                    style={{
+                      padding: "0.4rem 0.68rem",
+                      borderRadius: "5px",
+                      border: "1px solid rgba(52, 211, 153, 0.7)",
+                      background: "rgba(16, 185, 129, 0.24)",
+                      color: "#D1FAE5",
+                      fontSize: "0.6rem",
+                      fontWeight: 800,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Cheer Again
+                  </button>
+                )}
+                {(currentRoom || activeProp === "coffee" || activeProp === "notebook") && (
+                  <button
+                    type="button"
+                    onClick={() => setTossRequestSeq((n) => n + 1)}
+                    style={{
+                      padding: "0.4rem 0.68rem",
+                      borderRadius: "5px",
+                      border:
+                        activeProp === "coffee"
+                          ? "1px solid rgba(251, 191, 36, 0.78)"
+                          : "1px solid rgba(52, 211, 153, 0.65)",
+                      background:
+                        activeProp === "coffee"
+                          ? "rgba(217, 119, 6, 0.28)"
+                          : "rgba(16, 185, 129, 0.18)",
+                      color: activeProp === "coffee" ? "#FEF3C7" : "#D1FAE5",
+                      fontSize: "0.6rem",
+                      fontWeight: 800,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {activeProp === "coffee"
+                      ? "[G] Put Cup"
+                      : activeProp === "notebook"
+                        ? "[G] Put Paper"
+                        : "[G] Put in Bin"}
+                  </button>
+                )}
+                {activeProp !== "none" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearCoffeeTimers();
+                      window.clearTimeout(propBadgeTimerRef.current);
+                      window.clearTimeout(propAutoClearRef.current);
+                      setCoffeePhase("idle");
+                      setCoffeeStatus("");
+                      setActiveProp("none");
+                      setPropBadge("");
+                    }}
+                    style={{
+                      padding: "0.4rem 0.68rem",
+                      borderRadius: "5px",
+                      border: "1px solid rgba(251, 191, 36, 0.55)",
+                      background: "rgba(245, 158, 11, 0.16)",
+                      color: "#FDE68A",
+                      fontSize: "0.6rem",
+                      fontWeight: 800,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {activeProp === "coffee"
+                      ? "Set Down Cup"
+                      : activeProp === "notebook"
+                        ? "Close Notes"
+                        : activeProp === "focus"
+                          ? "End Focus"
+                          : "Clear"}
+                  </button>
+                )}
               </div>
 
               {recommendedNext && recommendedAgent && (
@@ -1186,7 +1496,7 @@ export default function AnimationGame() {
                     <button
                       key={ag.agent_key}
                       type="button"
-                      onClick={() => setSelectedAgent(ag)}
+                      onClick={() => openAgentChat(ag)}
                       style={{
                         padding: "0.18rem 0.5rem",
                         borderRadius: "999px",
@@ -1217,6 +1527,7 @@ export default function AnimationGame() {
                 onSwitchAgent={(ag) => setSelectedAgent(ag)}
                 onGoToNextAgent={(ag, roomKey) => goToAndTalk(ag, roomKey)}
                 onActionExecuted={() => void refreshProjectNow()}
+                onStoryMoment={(prop, badge) => triggerStoryProp(prop, badge)}
                 onOpenCharacterStudio={(ag) => {
                   setStudioAgent(ag);
                   setMouseLookLocked(false);
@@ -1529,6 +1840,32 @@ export default function AnimationGame() {
               </div>
             )}
 
+            {/* Live Choreographed Coffee Service Overlay Pill */}
+            {coffeeStatus && (
+              <div
+                style={{
+                  position: "absolute",
+                  bottom: "82px",
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  padding: "0.52rem 1.15rem",
+                  borderRadius: "999px",
+                  background: "rgba(24, 18, 12, 0.94)",
+                  border: "1.5px solid rgba(251, 191, 36, 0.72)",
+                  boxShadow: "0 12px 32px rgba(0,0,0,0.58), 0 0 18px rgba(245, 158, 11, 0.3)",
+                  fontSize: "0.72rem",
+                  fontWeight: 800,
+                  color: "#FDE68A",
+                  letterSpacing: "0.08em",
+                  textTransform: "uppercase",
+                  whiteSpace: "nowrap",
+                  zIndex: 42,
+                }}
+              >
+                {coffeeStatus}
+              </div>
+            )}
+
             {/* Team Gathering Overlay while all 13 bots stream in and take their cinema seats */}
             {presentationGathering && (
               <div
@@ -1669,7 +2006,7 @@ export default function AnimationGame() {
             onTalkToAgent={(agentKey) => {
               const ag = snapshot.agents.find((a) => a.agent_key === agentKey);
               if (ag) {
-                setSelectedAgent(ag);
+                openAgentChat(ag);
                 setMode("play");
               }
             }}

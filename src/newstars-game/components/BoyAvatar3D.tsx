@@ -2,10 +2,17 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
+export type FounderProp = "none" | "coffee" | "notebook" | "celebrate" | "focus";
+
 interface BoyAvatar3DProps {
   movingRef: React.MutableRefObject<{ moving: boolean }>;
   seated?: boolean;
   handRaised?: boolean;
+  activeProp?: FounderProp;
+  actionSeq?: number;
+  attentive?: boolean;
+  talking?: boolean;
+  lookYawRef?: React.MutableRefObject<number>;
 }
 
 function makeLightningShirtTexture(): THREE.CanvasTexture {
@@ -109,7 +116,16 @@ function makeEyeTexture(): THREE.CanvasTexture {
  * - Khaki cargo shorts with side flap pockets, bare legs, white crew socks, maroon/white sneakers
  * - Animated walk cycle, idle breathing, gentle arm swing & blinking eyelids (feet flush at y = 0)
  */
-export default function BoyAvatar3D({ movingRef, seated = false, handRaised = false }: BoyAvatar3DProps) {
+export default function BoyAvatar3D({
+  movingRef,
+  seated = false,
+  handRaised = false,
+  activeProp = "none",
+  actionSeq = 0,
+  attentive = false,
+  talking = false,
+  lookYawRef,
+}: BoyAvatar3DProps) {
   const pelvisRef = useRef<THREE.Group>(null);
   const upperRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
@@ -125,6 +141,14 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
   const rightAnkleRef = useRef<THREE.Group>(null);
   const leftLidRef = useRef<THREE.Mesh>(null);
   const rightLidRef = useRef<THREE.Mesh>(null);
+  const mouthRef = useRef<THREE.Mesh>(null);
+  const steamGroupRef = useRef<THREE.Group>(null);
+  const mugRef = useRef<THREE.Group>(null);
+  const sparkleGroupRef = useRef<THREE.Group>(null);
+  const focusRingRef = useRef<THREE.Mesh>(null);
+  const focusRingOuterRef = useRef<THREE.Mesh>(null);
+  const actionAgeRef = useRef(99);
+  const lastSeqRef = useRef(actionSeq);
   const gaitPhaseRef = useRef(0);
   const lastPosRef = useRef<{ x: number; z: number } | null>(null);
 
@@ -144,6 +168,13 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
     const t = clock.getElapsedTime();
     const m = movingRef.current as { x?: number; z?: number; moving: boolean };
     const moving = !seated && m.moving;
+    if (actionSeq !== lastSeqRef.current) {
+      lastSeqRef.current = actionSeq;
+      actionAgeRef.current = 0;
+    } else {
+      actionAgeRef.current += dt;
+    }
+    const actAge = actionAgeRef.current;
 
     // Velocity-matched gait phase integration (eliminates foot sliding & walk-to-stop snaps!)
     let speed = moving ? 6.5 : 0;
@@ -158,8 +189,23 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
     }
     const phase = gaitPhaseRef.current;
 
-    // Pelvis: vertical Contact->Down->Passing->Up bounce + sway + twist + obliquity
-    let pelvisY = 0.62 + Math.sin(t * 2.1) * 0.009;
+    // Full unmistakable sip amount (fires immediately on actionSeq OR cozy idle sip every ~6.5s)
+    const manualSip = activeProp === "coffee" && actAge < 1.55
+      ? Math.sin((actAge / 1.55) * Math.PI)
+      : 0;
+    const idleSipCycle = t % 6.8;
+    const idleSip = activeProp === "coffee" && !moving && !seated && idleSipCycle > 5.0 && idleSipCycle < 6.4
+      ? Math.sin(((idleSipCycle - 5.0) / 1.4) * Math.PI)
+      : 0;
+    const sipAmt = Math.max(manualSip, idleSip);
+
+    // Double joyful jump hop arc during celebration!
+    const jumpArc = activeProp === "celebrate" && !seated
+      ? Math.abs(Math.sin(t * 5.8)) * (actAge < 2.6 ? 0.28 : 0.14)
+      : 0;
+
+    // Pelvis: vertical Contact->Down->Passing->Up bounce + sway + twist + obliquity + celebrate jump
+    let pelvisY = 0.62 + Math.sin(t * 2.1) * 0.009 + jumpArc;
     let pelvisX = 0;
     let pelvisYaw = 0;
     let pelvisRoll = 0;
@@ -257,6 +303,45 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
         rX = -2.45;
         rZ = -0.22 + wave;
         rElb = -0.36 + Math.cos(t * 5.2) * 0.14;
+      } else if (activeProp === "coffee") {
+        // Real mouth-reaching sip: arm lifts straight up, tucks inward toward lips, mug tilts, head leans back!
+        rX = THREE.MathUtils.lerp(-0.48, -1.24, sipAmt);
+        rZ = THREE.MathUtils.lerp(-0.14, 0.26, sipAmt);
+        rElb = THREE.MathUtils.lerp(-1.08, -1.62, sipAmt);
+        if (!moving && !seated) {
+          lX = -0.14 + Math.sin(t * 1.4) * 0.03;
+          lElb = -0.32;
+        }
+      } else if (activeProp === "notebook") {
+        // Two-handed open notebook & active right-hand writing strokes!
+        lX = -0.78;
+        lZ = -0.26;
+        lElb = -0.96;
+        rX = -0.82 + Math.sin(t * 10) * 0.05;
+        rZ = 0.24 + Math.cos(t * 9) * 0.09;
+        rElb = -1.04 + Math.sin(t * 12) * 0.08;
+      } else if (activeProp === "celebrate") {
+        // Both arms raised high pumping overhead in victory!
+        lX = -2.45 + Math.sin(t * 8.5) * 0.22;
+        rX = -2.45 + Math.cos(t * 8.5) * 0.22;
+        lZ = 0.34;
+        rZ = -0.34;
+        lElb = -0.28 + Math.cos(t * 8.5) * 0.18;
+        rElb = -0.28 + Math.sin(t * 8.5) * 0.18;
+      } else if (talking && !moving && !seated) {
+        // Natural conversational hand gesture while actively chatting with a specialist
+        lX = -0.2 + Math.sin(t * 2.6) * 0.08;
+        rX = -0.32 + Math.cos(t * 3.1) * 0.12;
+        lElb = -0.52 - Math.abs(Math.sin(t * 2.8)) * 0.24;
+        rElb = -0.68 - Math.abs(Math.cos(t * 3.2)) * 0.28;
+        lZ = 0.2;
+        rZ = -0.2;
+      } else if (attentive && !moving && !seated) {
+        // Relaxed attentive posture facing a nearby bot before opening chat
+        lX = Math.sin(t * 1.4) * 0.03;
+        rX = -0.14 + Math.cos(t * 1.5) * 0.04;
+        lElb = -0.22;
+        rElb = -0.36;
       }
       leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, lX, blend);
       rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, rX, blend);
@@ -266,17 +351,85 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
       rightElbowRef.current.rotation.x = THREE.MathUtils.lerp(rightElbowRef.current.rotation.x, rElb, blend);
     }
 
-    // Head stabilizes cleanly counter to torso twist & pelvis roll
-    if (headRef.current) {
-      headRef.current.rotation.y = THREE.MathUtils.lerp(headRef.current.rotation.y, moving ? -torsoYaw * 0.55 : 0, blend);
-      headRef.current.rotation.z = THREE.MathUtils.lerp(headRef.current.rotation.z, moving ? -pelvisRoll * 0.36 : Math.sin(t * 1.4) * 0.025, blend);
-      headRef.current.rotation.x = THREE.MathUtils.lerp(headRef.current.rotation.x, moving ? -0.04 : Math.sin(t * 1.1) * 0.018, blend);
+    // Tilt coffee mug rim smoothly toward lips while sipping
+    if (mugRef.current) {
+      mugRef.current.rotation.x = THREE.MathUtils.lerp(1.15, 1.92, sipAmt);
     }
 
-    // Smooth hinge-pivoted hemisphere eyelid blink (zero floating seam!)
+    // Animate dense rising coffee steam puffs, exploding/drifting confetti & dual deep-work rings
+    if (steamGroupRef.current) {
+      steamGroupRef.current.children.forEach((child, i) => {
+        const rate = sipAmt > 0.2 ? 0.65 : 0.38;
+        const lift = (t * rate + i * 0.11) % 0.38;
+        child.position.y = 0.08 + lift;
+        child.position.x = Math.sin(t * 3 + i * 2) * (0.015 + sipAmt * 0.018);
+        child.scale.setScalar((0.72 + sipAmt * 0.4) + lift * 2.2);
+      });
+    }
+    if (sparkleGroupRef.current) {
+      sparkleGroupRef.current.rotation.y = t * 2.1;
+      sparkleGroupRef.current.children.forEach((child, i) => {
+        const burst = Math.min(actAge, 2.2);
+        const rad = 0.42 + (i % 3) * 0.16 + Math.sin(burst * 2.4 + i) * 0.12;
+        const ang = (i / 12) * Math.PI * 2;
+        const drop = ((t * 0.55 + i * 0.27) % 1.45);
+        child.position.set(
+          Math.cos(ang) * rad,
+          0.45 - drop * 0.95,
+          Math.sin(ang) * rad
+        );
+        child.rotation.x = t * 3 + i;
+        child.rotation.z = t * 2.4 - i;
+      });
+    }
+    if (focusRingRef.current) {
+      focusRingRef.current.scale.setScalar(1 + Math.sin(t * 3.2) * 0.1);
+    }
+    if (focusRingOuterRef.current) {
+      const pulse = (t * 0.7) % 1;
+      focusRingOuterRef.current.scale.setScalar(0.95 + pulse * 0.75);
+      const mat = focusRingOuterRef.current.material as THREE.MeshBasicMaterial;
+      if (mat) mat.opacity = (1 - pulse) * 0.55;
+    }
+
+    // Head tilts naturally when sipping coffee (-0.24), writing notes (+0.18), conversing, or stabilizing gait
+    const headPitchTarget = moving
+      ? -0.04
+      : sipAmt > 0.05
+        ? -0.24 * sipAmt
+        : activeProp === "notebook"
+          ? 0.18 + Math.sin(t * 2.4) * 0.03
+          : activeProp === "celebrate"
+            ? -0.14 + Math.sin(t * 6) * 0.06
+            : talking
+              ? Math.sin(t * 3.8) * 0.055
+              : attentive
+                ? Math.sin(t * 1.8) * 0.035
+                : Math.sin(t * 1.1) * 0.018;
+    const headYawTarget = moving
+      ? -torsoYaw * 0.55
+      : lookYawRef
+        ? THREE.MathUtils.clamp(lookYawRef.current, -0.58, 0.58)
+        : 0;
+    if (headRef.current) {
+      headRef.current.rotation.y = THREE.MathUtils.lerp(headRef.current.rotation.y, headYawTarget, blend);
+      headRef.current.rotation.z = THREE.MathUtils.lerp(
+        headRef.current.rotation.z,
+        moving ? -pelvisRoll * 0.36 : talking ? Math.cos(t * 2.2) * 0.04 : Math.sin(t * 1.4) * 0.025,
+        blend
+      );
+      headRef.current.rotation.x = THREE.MathUtils.lerp(headRef.current.rotation.x, headPitchTarget, blend);
+    }
+    if (mouthRef.current) {
+      const talkScale = talking && activeProp !== "coffee" ? 1 + Math.abs(Math.sin(t * 10.5)) * 0.72 : 1;
+      mouthRef.current.scale.y = THREE.MathUtils.lerp(mouthRef.current.scale.y, talkScale, 0.28);
+    }
+
+    // Smooth hinge-pivoted hemisphere eyelid blink + contented half-closed eyes during sip peak!
     const bPhase = t % 3.8;
     const blink = bPhase > 3.62 ? Math.sin(((bPhase - 3.62) / 0.18) * Math.PI) : 0;
-    const lidRot = -Math.PI * 0.52 + blink * 2.05;
+    const happySquint = sipAmt > 0.45 ? Math.min(1, (sipAmt - 0.45) * 2.2) * 0.62 : 0;
+    const lidRot = -Math.PI * 0.52 + Math.max(blink, happySquint) * 2.05;
     if (leftLidRef.current && rightLidRef.current) {
       leftLidRef.current.rotation.x = lidRot;
       rightLidRef.current.rotation.x = lidRot;
@@ -449,12 +602,94 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
           <capsuleGeometry args={[0.014, 0.03, 5, 8]} />
           <meshStandardMaterial color={skin} roughness={0.58} />
         </mesh>
+
+        {/* Live 3D Ceramic Coffee Mug with Amber Sleeve & Animated Rising Steam (Right Hand!) */}
+        {side === -1 && activeProp === "coffee" && (
+          <group ref={mugRef} position={[-0.01, -0.18, 0.075]} rotation={[1.15, 0, 0]}>
+            <mesh>
+              <cylinderGeometry args={[0.044, 0.038, 0.1, 14]} />
+              <meshStandardMaterial color="#FFFFFF" roughness={0.22} />
+            </mesh>
+            <mesh position={[0, -0.004, 0]}>
+              <cylinderGeometry args={[0.0445, 0.0425, 0.042, 14]} />
+              <meshStandardMaterial color="#D97706" roughness={0.78} />
+            </mesh>
+            <mesh position={[0, 0.046, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <circleGeometry args={[0.038, 12]} />
+              <meshStandardMaterial color="#3B2314" roughness={0.3} />
+            </mesh>
+            <mesh position={[0.046, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <torusGeometry args={[0.022, 0.006, 8, 12, Math.PI]} />
+              <meshStandardMaterial color="#FFFFFF" roughness={0.24} />
+            </mesh>
+            <group ref={steamGroupRef}>
+              <mesh position={[0, 0.08, 0]}>
+                <sphereGeometry args={[0.016, 7, 7]} />
+                <meshBasicMaterial color="#FFFFFF" transparent opacity={0.55} />
+              </mesh>
+              <mesh position={[0.01, 0.14, 0]}>
+                <sphereGeometry args={[0.014, 7, 7]} />
+                <meshBasicMaterial color="#FFFFFF" transparent opacity={0.4} />
+              </mesh>
+              <mesh position={[-0.01, 0.2, 0]}>
+                <sphereGeometry args={[0.012, 7, 7]} />
+                <meshBasicMaterial color="#FFFFFF" transparent opacity={0.28} />
+              </mesh>
+            </group>
+          </group>
+        )}
+
+        {/* Live 3D Project Notebook (Right Hand!) */}
+        {side === -1 && activeProp === "notebook" && (
+          <group position={[-0.02, -0.17, 0.085]} rotation={[0.95, 0, 0.18]}>
+            <mesh>
+              <boxGeometry args={[0.14, 0.18, 0.024]} />
+              <meshStandardMaterial color="#2563EB" roughness={0.5} />
+            </mesh>
+            <mesh position={[0.008, 0, 0]}>
+              <boxGeometry args={[0.132, 0.168, 0.018]} />
+              <meshStandardMaterial color="#F8FAFC" roughness={0.8} />
+            </mesh>
+            <mesh position={[0, 0.04, 0.015]}>
+              <boxGeometry args={[0.09, 0.018, 0.004]} />
+              <meshBasicMaterial color="#22D3EE" />
+            </mesh>
+          </group>
+        )}
       </group>
     </group>
   );
 
   return (
     <group position={[0, seated ? -0.18 : 0, 0]}>
+      {/* Celebration Confetti & Sparkle Shower (12 spinning drifting shards) */}
+      {activeProp === "celebrate" && (
+        <group ref={sparkleGroupRef} position={[0, 1.95, 0]}>
+          {Array.from({ length: 12 }).map((_, i) => {
+            const ang = (i / 12) * Math.PI * 2;
+            const colors = ["#FACC15", "#22D3EE", "#F472B6", "#34D399"];
+            return (
+              <mesh key={i} position={[Math.cos(ang) * 0.56, (i % 3) * 0.14, Math.sin(ang) * 0.56]}>
+                <octahedronGeometry args={[0.055, 0]} />
+                <meshBasicMaterial color={colors[i % colors.length]} />
+              </mesh>
+            );
+          })}
+        </group>
+      )}
+      {/* Deep Work Dual Expanding Cyan Focus Rings */}
+      {activeProp === "focus" && (
+        <>
+          <mesh ref={focusRingRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, seated ? 0.22 : 0.05, 0]}>
+            <ringGeometry args={[0.62, 0.76, 36]} />
+            <meshBasicMaterial color="#22D3EE" transparent opacity={0.78} />
+          </mesh>
+          <mesh ref={focusRingOuterRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, seated ? 0.21 : 0.045, 0]}>
+            <ringGeometry args={[0.76, 0.86, 36]} />
+            <meshBasicMaterial color="#67E8F9" transparent opacity={0.5} />
+          </mesh>
+        </>
+      )}
       {/* Articulated pelvis root (sway, twist, obliquity & bounce) */}
       <group ref={pelvisRef} position={[0, 0.62, 0]}>
         {/* Articulated legs (hip -> knee -> ankle) */}
@@ -531,8 +766,8 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
             </mesh>
           ))}
 
-          {/* Gentle warm smile */}
-          <mesh position={[0, -0.112, 0.214]} rotation={[0.18, 0, Math.PI]}>
+          {/* Gentle warm smile (animates subtly while actively chatting) */}
+          <mesh ref={mouthRef} position={[0, -0.112, 0.214]} rotation={[0.18, 0, Math.PI]}>
             <torusGeometry args={[0.054, 0.0085, 8, 18, Math.PI * 0.86]} />
             <meshStandardMaterial color="#8A4435" roughness={0.6} />
           </mesh>

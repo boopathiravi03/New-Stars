@@ -48,7 +48,10 @@ _CONVERSATIONAL_ALLOW_RE = re.compile(
     r"who\s+(are|r)\s+(you|u)|tell\s+(me\s+)?about\s+(you|yourself)|what\s+do\s+(you|u)\s+do|"
     r"where\s+(am\s+i|are\s+you|is\s+\w+)|who\s+is\s+(here|next|with|beside)|"
     r"explain\s+simply|help|what\s+(can\s+you\s+do|do\s+you\s+need)|can\s+i\s+skip|"
-    r"next\s+(step|person)|previous|siva|sarika|sakthi|sunil|boopathi|samiksha|jammu|gokul|"
+    r"next\s+(step|person)|previous|coffee|espresso|latte|chai|tea|drink|water|snack|pizza|"
+    r"break|relax|tired|stressed|nervous|burnout|whiteboard|brainstorm|notebook|notepad|"
+    r"high\s+five|cheers|toast|celebrate|pitch|focus\s+mode|deep\s+work|lo[- ]?fi|"
+    r"siva|sarika|sakthi|sunil|boopathi|samiksha|jammu|gokul|"
     r"prajith|prapachan|sagashram|kavin|dharani)\b",
     re.IGNORECASE,
 )

@@ -4,9 +4,9 @@ import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { getAgentAppearance } from "../characterCatalog";
 import { computePath, type GridPoint } from "../pathfinding";
-import { STATE_COLORS } from "../rooms";
+import { STATE_COLORS, getFloorElevationAt, resolveWallCollision } from "../rooms";
 import type { AgentInfo } from "../types";
-import BoyAvatar3D from "./BoyAvatar3D";
+import BoyAvatar3D, { type FounderProp } from "./BoyAvatar3D";
 import GlbCharacterModel from "./GlbCharacterModel";
 import StylizedBot3D from "./StylizedBot3D";
 
@@ -18,6 +18,14 @@ export interface BotOverrideGoal {
   seated: boolean;
   talking?: boolean;
   rush?: boolean;
+  holdingProp?: "none" | "coffee";
+  servingAction?: "none" | "brew" | "offer" | "cheer";
+}
+
+export interface LiveBotState {
+  x: number;
+  z: number;
+  seated: boolean;
 }
 
 interface AgentCharacterProps {
@@ -28,6 +36,7 @@ interface AgentCharacterProps {
   speechBubble?: string | null;
   overrideGoal?: BotOverrideGoal | null;
   playerPosRef: React.MutableRefObject<{ x: number; z: number; yaw: number; moving: boolean }>;
+  liveBotPosRef?: React.MutableRefObject<Record<string, LiveBotState>>;
   onSelect: (agent: AgentInfo) => void;
   onSeatedChange?: (agentKey: string, seated: boolean) => void;
 }
@@ -49,14 +58,15 @@ export function AgentCharacter({
   speechBubble = null,
   overrideGoal = null,
   playerPosRef,
+  liveBotPosRef,
   onSelect,
   onSeatedChange,
 }: AgentCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const beaconRef = useRef<THREE.Mesh>(null);
-  const badgeRef = useRef<HTMLButtonElement>(null);
-  const labelAlphaRef = useRef(0);
-  const hoveredRef = useRef(false);
+  const [hovered, setHovered] = useState(false);
+  const [inLabelRange, setInLabelRange] = useState(false);
+  const inLabelRangeRef = useRef(false);
   const downPosRef = useRef<{ x: number; y: number } | null>(null);
   const lookYawRef = useRef(0);
   const speedRef = useRef(0);
@@ -67,6 +77,7 @@ export function AgentCharacter({
   const walkingRef = useRef(false);
   const runningRef = useRef(false);
   const seatedRef = useRef(true);
+  const lastSentDeskSeatedRef = useRef<boolean | null>(null);
   const onSeatedRef = useRef(onSeatedChange);
   useEffect(() => {
     onSeatedRef.current = onSeatedChange;
@@ -76,8 +87,9 @@ export function AgentCharacter({
   const pathRef = useRef<GridPoint[]>([]);
   const lastGoalRef = useRef<string>("");
 
-  // Clear open aisle spot diagonally beside the ergonomic chair (guaranteed zero clip across all 13 rooms!)
-  const deskSideX = agent.desk_pos[0] - 0.62;
+  // Clear open aisle spot diagonally beside the ergonomic chair (Sarika steps right to mirror Siva symmetrically!)
+  const deskSideSign = agent.agent_key === "cofounder" ? 1 : -1;
+  const deskSideX = agent.desk_pos[0] + deskSideSign * 0.62;
   const deskSideZ = agent.desk_pos[2] + 0.52;
   const wantsSitAtDesk =
     !overrideGoal &&
@@ -194,8 +206,15 @@ export function AgentCharacter({
     if (walking) {
       const step = Math.min(Math.max(speedRef.current, 0.65) * dt, Math.max(dist, 0.001));
       if (dist > 0.01) {
-        curPos.current.x += (dx / dist) * step;
-        curPos.current.z += (dz / dist) * step;
+        const nextX = curPos.current.x + (dx / dist) * step;
+        const nextZ = curPos.current.z + (dz / dist) * step;
+        // Stop cleanly short of the founder so bots never walk straight through the player
+        const pDistNext = Math.hypot(nextX - playerPosRef.current.x, nextZ - playerPosRef.current.z);
+        const allowMove = Boolean(overrideGoal?.seated) || pDistNext >= 0.84;
+        if (allowMove) {
+          curPos.current.x = nextX;
+          curPos.current.z = nextZ;
+        }
         const desiredYaw = Math.atan2(dx, dz);
         const diff = Math.atan2(Math.sin(desiredYaw - root.rotation.y), Math.cos(desiredYaw - root.rotation.y));
         root.rotation.y += diff * Math.min(1, 12 * dt);
@@ -231,21 +250,55 @@ export function AgentCharacter({
       seatedRef.current = actuallySeated;
       setIsSeated(actuallySeated);
     }
-    onSeatedRef.current?.(agent.agent_key, deskSeated);
+    if (lastSentDeskSeatedRef.current !== deskSeated) {
+      lastSentDeskSeatedRef.current = deskSeated;
+      onSeatedRef.current?.(agent.agent_key, deskSeated);
+    }
 
-    // Subtle natural head eye-contact tracking toward founder when standing within 5.5m
+    // Subtle natural head eye-contact tracking toward founder when standing nearby or actively chatting
     const px = playerPosRef.current.x - curPos.current.x;
     const pz = playerPosRef.current.z - curPos.current.z;
     const pDist = Math.hypot(px, pz);
-    if (!walking && !actuallySeated && !overrideGoal && pDist < 5.5) {
+    const maxTrackDist = selected ? 7.5 : 5.5;
+    if (!walking && !actuallySeated && !overrideGoal && pDist < maxTrackDist) {
       const worldToPlayer = Math.atan2(px, pz);
       const rel = Math.atan2(Math.sin(worldToPlayer - root.rotation.y), Math.cos(worldToPlayer - root.rotation.y));
-      lookYawRef.current = THREE.MathUtils.clamp(rel, -0.52, 0.52);
+      lookYawRef.current = THREE.MathUtils.clamp(rel, -0.58, 0.58);
     } else {
       lookYawRef.current = 0;
     }
 
-    const targetY = !walking && (ovrSeated || (overrideGoal && !overrideGoal.seated)) ? goalY : 0;
+    // Enforce live bot-vs-founder personal space safely clamped against walls/furniture
+    if (!overrideGoal?.seated && !deskSeated) {
+      const fx = curPos.current.x - playerPosRef.current.x;
+      const fz = curPos.current.z - playerPosRef.current.z;
+      const fDist = Math.hypot(fx, fz);
+      if (fDist < 0.84) {
+        const ux = fDist > 0.001 ? fx / fDist : 0;
+        const uz = fDist > 0.001 ? fz / fDist : 1;
+        const [safeX, safeZ] = resolveWallCollision(
+          playerPosRef.current.x + ux * 0.86,
+          playerPosRef.current.z + uz * 0.86,
+          curPos.current.x,
+          curPos.current.z,
+          0.34
+        );
+        curPos.current.x = safeX;
+        curPos.current.z = safeZ;
+      }
+    }
+
+    // Publish live position & seated state so founder collision skips already-covered chairs
+    if (liveBotPosRef) {
+      liveBotPosRef.current[agent.agent_key] = {
+        x: curPos.current.x,
+        z: curPos.current.z,
+        seated: actuallySeated,
+      };
+    }
+
+    const floorY = getFloorElevationAt(curPos.current.x, curPos.current.z);
+    const targetY = !walking && (ovrSeated || (overrideGoal && !overrideGoal.seated)) ? goalY : actuallySeated ? 0 : floorY;
     root.position.set(
       curPos.current.x,
       THREE.MathUtils.lerp(root.position.y, targetY, 1 - Math.exp(-10 * dt)),
@@ -264,33 +317,17 @@ export function AgentCharacter({
       beaconRef.current.scale.setScalar(pulse);
     }
 
-    // Slow, smooth proximity reveal animation for the bot's name card (quiet during presentation seating)
-    let targetAlpha = 0;
-    if (overrideGoal?.seated) {
-      targetAlpha = hoveredRef.current ? 1 : 0;
-    } else if (nearby || selected || hoveredRef.current) {
-      targetAlpha = 1;
-    } else if (pDist < 6.8) {
-      const u = THREE.MathUtils.clamp((6.8 - pDist) / 3.2, 0, 1);
-      targetAlpha = u * u * (3 - 2 * u);
-    } else if (recommended && pDist < 8.5) {
-      const u = THREE.MathUtils.clamp((8.5 - pDist) / 3.6, 0, 1);
-      targetAlpha = u * u * (3 - 2 * u);
-    }
-    const rate = targetAlpha > labelAlphaRef.current ? 2.8 : 2.2;
-    labelAlphaRef.current = THREE.MathUtils.lerp(
-      labelAlphaRef.current,
-      targetAlpha,
-      1 - Math.exp(-rate * dt)
-    );
-    if (badgeRef.current) {
-      const a = labelAlphaRef.current;
-      const clamped = a < 0.01 ? 0 : a > 0.995 ? 1 : a;
-      badgeRef.current.style.opacity = clamped.toFixed(3);
-      badgeRef.current.style.transform = `translateY(${((1 - clamped) * 12).toFixed(2)}px) scale(${(0.86 + clamped * 0.14).toFixed(3)})`;
-      badgeRef.current.style.pointerEvents = clamped > 0.25 ? "auto" : "none";
+    // Update proximity label visibility only when crossing distance thresholds (CSS drives smooth fade/rise)
+    const nearRange = pDist < 6.8 || (recommended && pDist < 8.5);
+    if (nearRange !== inLabelRangeRef.current) {
+      inLabelRangeRef.current = nearRange;
+      setInLabelRange(nearRange);
     }
   });
+
+  const showLabel = overrideGoal?.seated
+    ? hovered
+    : nearby || selected || hovered || inLabelRange;
 
   const proceduralNode = (
     <StylizedBot3D
@@ -298,11 +335,14 @@ export function AgentCharacter({
       state={agent.state}
       walking={isWalking}
       running={isRunning}
-      talking={nearby || selected || Boolean(overrideGoal?.talking && !isWalking)}
+      talking={selected || Boolean(overrideGoal?.talking && !isWalking)}
+      attentive={nearby && !selected && !isWalking}
       sittingAtDesk={isSeated && !overrideGoal?.seated}
       audienceSeated={isSeated && Boolean(overrideGoal?.seated)}
       lookYawRef={lookYawRef}
       speedRef={speedRef}
+      holdingProp={overrideGoal?.holdingProp || "none"}
+      servingAction={overrideGoal?.servingAction || "none"}
       seed={seed}
     />
   );
@@ -311,11 +351,11 @@ export function AgentCharacter({
     <group
       ref={rootRef}
       onPointerOver={() => {
-        hoveredRef.current = true;
+        setHovered(true);
         document.body.style.cursor = "pointer";
       }}
       onPointerOut={() => {
-        hoveredRef.current = false;
+        setHovered(false);
         document.body.style.cursor = "default";
       }}
       onPointerDown={(e) => {
@@ -383,21 +423,24 @@ export function AgentCharacter({
         </Html>
       )}
 
-      {/* Compact Name, State & Proximity Talk Badge (slowly fades & rises as founder approaches) */}
-      <Html center position={[0, nearby && !selected ? 2.54 : 2.4, 0]} zIndexRange={[2, 0]} style={{ pointerEvents: "none" }}>
+      {/* Compact Name, State & Proximity Talk Badge (smooth declarative fade & rise on approach) */}
+      <Html center position={[0, 2.66, 0]} zIndexRange={[4, 1]} style={{ pointerEvents: "none" }}>
         <button
-          ref={badgeRef}
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onSelect(agent);
           }}
           style={{
-            opacity: 0,
-            transform: "translateY(12px) scale(0.86)",
-            pointerEvents: "none",
-            willChange: "opacity, transform",
-            background: nearby ? "rgba(15, 15, 26, 0.95)" : recommended ? "rgba(6, 78, 59, 0.92)" : "rgba(9, 9, 13, 0.86)",
+            display: "inline-flex",
+            flexDirection: "column",
+            alignItems: "center",
+            opacity: showLabel ? 1 : 0,
+            transform: showLabel ? "translateY(0px) scale(1)" : "translateY(10px) scale(0.88)",
+            transition:
+              "opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1), transform 0.5s cubic-bezier(0.22, 1, 0.36, 1)",
+            pointerEvents: showLabel ? "auto" : "none",
+            background: nearby ? "rgba(15, 15, 26, 0.96)" : recommended ? "rgba(6, 78, 59, 0.94)" : "rgba(9, 9, 13, 0.88)",
             border: `1px solid ${selected ? "#FFFFFF" : nearby ? agent.accent_color : recommended ? "#34D399" : stateColor}`,
             borderRadius: "6px",
             padding: nearby || recommended ? "3px 9px" : "2px 7px",
@@ -437,23 +480,43 @@ export function PlayerAvatar({
   seated = false,
   seatY = 0,
   handRaised = false,
+  activeProp = "none",
+  propBadge = "",
+  actionSeq = 0,
+  attentive = false,
+  talking = false,
+  lookYawRef,
 }: {
   positionRef: React.MutableRefObject<{ x: number; z: number; yaw: number; moving: boolean }>;
   hidden?: boolean;
   seated?: boolean;
   seatY?: number;
   handRaised?: boolean;
+  activeProp?: FounderProp;
+  propBadge?: string;
+  actionSeq?: number;
+  attentive?: boolean;
+  talking?: boolean;
+  lookYawRef?: React.MutableRefObject<number>;
 }) {
   const rootRef = useRef<THREE.Group>(null);
+  const ringMeshRef = useRef<THREE.Mesh>(null);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     const p = positionRef.current;
+    const dt = Math.min(delta, 0.05);
+    const blend = 1 - Math.exp(-16 * dt);
     if (rootRef.current) {
+      const targetY = seated ? seatY : getFloorElevationAt(p.x, p.z);
       rootRef.current.position.set(
         p.x,
-        THREE.MathUtils.lerp(rootRef.current.position.y, seated ? seatY : 0, 0.25),
+        THREE.MathUtils.lerp(rootRef.current.position.y, targetY, blend),
         p.z
       );
+      if (ringMeshRef.current) {
+        // Keep floor ring crisp flush on top of stage/floor (or floor under seat when seated)
+        ringMeshRef.current.position.y = seated ? -seatY + 0.035 : 0.03;
+      }
       let diff = p.yaw - rootRef.current.rotation.y;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -461,13 +524,32 @@ export function PlayerAvatar({
     }
   });
 
+  const ringColor = handRaised
+    ? "#F59E0B"
+    : activeProp === "coffee"
+      ? "#FBBF24"
+      : activeProp === "celebrate"
+        ? "#34D399"
+        : activeProp === "notebook"
+          ? "#60A5FA"
+          : "#22D3EE";
+
   return (
     <group ref={rootRef} visible={!hidden}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, seated ? -seatY + 0.035 : 0.035, 0]}>
+      <mesh ref={ringMeshRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, seated ? -seatY + 0.035 : 0.03, 0]}>
         <ringGeometry args={[0.48, 0.62, 32]} />
-        <meshBasicMaterial color={handRaised ? "#F59E0B" : "#22D3EE"} transparent opacity={0.85} />
+        <meshBasicMaterial color={ringColor} transparent opacity={0.85} />
       </mesh>
-      <BoyAvatar3D movingRef={positionRef} seated={seated} handRaised={handRaised} />
+      <BoyAvatar3D
+        movingRef={positionRef}
+        seated={seated}
+        handRaised={handRaised}
+        activeProp={activeProp}
+        actionSeq={actionSeq}
+        attentive={attentive}
+        talking={talking}
+        lookYawRef={lookYawRef}
+      />
       {!hidden && (
         <Html center position={[0, seated ? 1.9 : 2.08, 0]} zIndexRange={[2, 0]} style={{ pointerEvents: "none" }}>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }}>
@@ -488,6 +570,24 @@ export function PlayerAvatar({
                 }}
               >
                 Question Raised
+              </div>
+            )}
+            {!handRaised && propBadge && (
+              <div
+                style={{
+                  background: "rgba(24, 24, 38, 0.94)",
+                  border: `1px solid ${ringColor}`,
+                  borderRadius: "999px",
+                  padding: "2px 10px",
+                  fontSize: "8px",
+                  fontWeight: 800,
+                  color: "#FEF3C7",
+                  letterSpacing: "0.06em",
+                  whiteSpace: "nowrap",
+                  boxShadow: `0 0 14px ${ringColor}55`,
+                }}
+              >
+                {propBadge}
               </div>
             )}
             <div
