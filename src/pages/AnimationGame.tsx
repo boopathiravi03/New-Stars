@@ -50,8 +50,11 @@ export default function AnimationGame() {
   const [studioAgent, setStudioAgent] = useState<AgentInfo | null>(null);
   const [hubOpen, setHubOpen] = useState(false);
   const [seatedSeat, setSeatedSeat] = useState<SeatSpec | null>(null);
+  const [askStartPresentation, setAskStartPresentation] = useState(false);
+  const [presentationZooming, setPresentationZooming] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
+  const zoomTimerRef = useRef<number>(0);
   const [nearbyAgent, setNearbyAgent] = useState<AgentInfo | null>(null);
   const [handoffBeams, setHandoffBeams] = useState<HandoffBeamEvent[]>([]);
   const [currentRoom, setCurrentRoom] = useState<RoomSpec | null>(OFFICE_ROOMS[0]);
@@ -131,12 +134,23 @@ export default function AnimationGame() {
   }, [cameraView]);
 
   const handleStandUp = useCallback(() => {
+    window.clearTimeout(zoomTimerRef.current);
     setSeatedSeat(null);
+    setAskStartPresentation(false);
+    setPresentationZooming(false);
     setHandRaised(false);
   }, []);
 
   const handleSeatClick = useCallback((seat: SeatSpec) => {
-    setSeatedSeat((prev) => (prev?.id === seat.id ? null : seat));
+    setSeatedSeat((prev) => {
+      if (prev?.id === seat.id) {
+        setAskStartPresentation(false);
+        return null;
+      }
+      // Only prompt to launch the movie presentation inside the Presentation room
+      setAskStartPresentation(seat.roomKey === "presentation");
+      return seat;
+    });
     setHandRaised(false);
     setMouseLookLocked(false);
   }, []);
@@ -154,38 +168,49 @@ export default function AnimationGame() {
           : roomSeats[0];
       if (preferred) {
         setSeatedSeat(preferred);
+        setAskStartPresentation(roomKey === "presentation");
         setMouseLookLocked(false);
       }
     },
     [seatedSeat, handleStandUp]
   );
 
-  const startRoomPresentation = useCallback(
-    (roomKey: "conference" | "presentation") => {
-      const roomSeats = SEAT_DEFS.filter((s) => s.roomKey === roomKey);
-      const seat =
-        seatedSeat?.roomKey === roomKey
-          ? seatedSeat
-          : roomKey === "conference"
-            ? roomSeats[1] || roomSeats[0]
-            : roomSeats[0];
-      if (seat) setSeatedSeat(seat);
-      setSelectedAgent(null);
-      setStudioAgent(null);
-      setHubOpen(false);
-      setMouseLookLocked(false);
-      setHandRaised(false);
+  const startRoomPresentation = useCallback(() => {
+    const presSeats = SEAT_DEFS.filter((s) => s.roomKey === "presentation");
+    const seat = seatedSeat?.roomKey === "presentation" ? seatedSeat : presSeats[0];
+    if (seat) setSeatedSeat(seat);
+    setAskStartPresentation(false);
+    setSelectedAgent(null);
+    setStudioAgent(null);
+    setHubOpen(false);
+    setMouseLookLocked(false);
+    setHandRaised(false);
+    // Phase 1: cinematic camera dolly zoom straight into the Product Presentation Room OLED screen
+    window.clearTimeout(zoomTimerRef.current);
+    setPresentationZooming(true);
+    zoomTimerRef.current = window.setTimeout(() => {
+      setPresentationZooming(false);
       setPresentationOpen(true);
-    },
-    [seatedSeat]
-  );
+    }, 1050);
+  }, [seatedSeat]);
 
-  // [F] shortcut to sit down / stand up inside Conference or Presentation rooms
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(zoomTimerRef.current);
+    };
+  }, []);
+
+  // [F] shortcut to sit down / stand up, [Enter] to confirm presentation prompt in Presentation room
   useEffect(() => {
     const onSitKey = (e: KeyboardEvent) => {
-      if (presentationOpen || mode !== "play") return;
+      if (presentationOpen || presentationZooming || mode !== "play") return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key === "Enter" && askStartPresentation && seatedSeat?.roomKey === "presentation") {
+        e.preventDefault();
+        startRoomPresentation();
+        return;
+      }
       if (e.key.toLowerCase() === "f" && (currentRoom?.key === "conference" || currentRoom?.key === "presentation")) {
         e.preventDefault();
         toggleSitInRoom(currentRoom.key);
@@ -193,7 +218,7 @@ export default function AnimationGame() {
     };
     window.addEventListener("keydown", onSitKey);
     return () => window.removeEventListener("keydown", onSitKey);
-  }, [presentationOpen, mode, currentRoom, toggleSitInRoom]);
+  }, [presentationOpen, presentationZooming, mode, currentRoom, askStartPresentation, seatedSeat, toggleSitInRoom, startRoomPresentation]);
 
   // Release pointer lock automatically whenever opening a chat drawer so user can type & click freely
   const openAgentChat = (ag: AgentInfo | null) => {
@@ -728,6 +753,7 @@ export default function AnimationGame() {
                     seatedSeat={seatedSeat}
                     handRaised={handRaised}
                     presentationActive={presentationOpen}
+                    presentationZooming={presentationZooming}
                     onMouseLookChange={setMouseLookLocked}
                     onSelectAgent={(ag) => openAgentChat(ag)}
                     onNearbyAgentChange={setNearbyAgent}
@@ -868,28 +894,30 @@ export default function AnimationGame() {
                     >
                       {seatedSeat ? "[F] Stand Up" : "[F] Sit Down"}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => startRoomPresentation(currentRoom.key as "conference" | "presentation")}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "0.3rem",
-                        padding: "0.4rem 0.78rem",
-                        borderRadius: "5px",
-                        background: "linear-gradient(90deg, #F59E0B, #EA580C)",
-                        color: "#09090B",
-                        fontSize: "0.6rem",
-                        fontWeight: 900,
-                        letterSpacing: "0.06em",
-                        textTransform: "uppercase",
-                        boxShadow: "0 0 14px rgba(245, 158, 11, 0.35)",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <Play size={11} />
-                      <span>Start Presentation</span>
-                    </button>
+                    {currentRoom?.key === "presentation" && (
+                      <button
+                        type="button"
+                        onClick={startRoomPresentation}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.3rem",
+                          padding: "0.4rem 0.78rem",
+                          borderRadius: "5px",
+                          background: "linear-gradient(90deg, #F59E0B, #EA580C)",
+                          color: "#09090B",
+                          fontSize: "0.6rem",
+                          fontWeight: 900,
+                          letterSpacing: "0.06em",
+                          textTransform: "uppercase",
+                          boxShadow: "0 0 14px rgba(245, 158, 11, 0.35)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <Play size={11} />
+                        <span>Start Presentation</span>
+                      </button>
+                    )}
                   </>
                 )}
                 {primaryTalkBot && (
@@ -1116,20 +1144,144 @@ export default function AnimationGame() {
               />
             )}
 
-            {/* Big-Screen Conference & Presentation Cinema Theater with Raised-Hand Q&A */}
+            {/* Seated Confirmation Prompt inside the Product Presentation Room */}
+            {askStartPresentation && seatedSeat?.roomKey === "presentation" && !presentationOpen && !presentationZooming && (
+              <div
+                role="dialog"
+                aria-label="Start Presentation Confirmation"
+                className="nsg-prompt-pop"
+                style={{
+                  position: "absolute",
+                  bottom: "80px",
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  maxWidth: "460px",
+                  width: "calc(100% - 2rem)",
+                  background: "rgba(10, 12, 22, 0.94)",
+                  border: "1.5px solid #F59E0B",
+                  borderRadius: "12px",
+                  padding: "0.95rem 1.2rem",
+                  boxShadow: "0 18px 50px rgba(0,0,0,0.65)",
+                  backdropFilter: "blur(14px)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "1rem",
+                  flexWrap: "wrap",
+                  zIndex: 35,
+                }}
+              >
+                <div style={{ minWidth: "180px", flex: 1 }}>
+                  <div
+                    style={{
+                      fontSize: "0.58rem",
+                      fontWeight: 900,
+                      letterSpacing: "0.16em",
+                      textTransform: "uppercase",
+                      color: "#FBBF24",
+                    }}
+                  >
+                    Presentation Room · {seatedSeat.label}
+                  </div>
+                  <div style={{ fontSize: "0.92rem", fontWeight: 800, color: "#FFFFFF", marginTop: "2px" }}>
+                    Start the presentation?
+                  </div>
+                  <div style={{ fontSize: "0.7rem", color: "#CBD5E1", marginTop: "2px" }}>
+                    Zoom into the big screen and watch with live voices &amp; Q&amp;A.
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: "0.45rem", flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={startRoomPresentation}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.35rem",
+                      padding: "0.5rem 0.9rem",
+                      borderRadius: "7px",
+                      background: "linear-gradient(90deg, #F59E0B, #EA580C)",
+                      color: "#09090B",
+                      fontSize: "0.68rem",
+                      fontWeight: 900,
+                      letterSpacing: "0.05em",
+                      textTransform: "uppercase",
+                      boxShadow: "0 0 18px rgba(245, 158, 11, 0.45)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Play size={12} />
+                    <span>Yes, Start</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAskStartPresentation(false)}
+                    style={{
+                      padding: "0.5rem 0.72rem",
+                      borderRadius: "7px",
+                      border: "1px solid rgba(255,255,255,0.2)",
+                      background: "rgba(255,255,255,0.06)",
+                      color: "#E4E4E7",
+                      fontSize: "0.68rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Not Now
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Cinematic Movie Letterbox Zoom-In Transition Overlay */}
+            {presentationZooming && (
+              <div
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  pointerEvents: "none",
+                  zIndex: 50,
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                }}
+              >
+                <div className="nsg-zoom-bar-top" style={{ height: "64px", background: "#000000" }} />
+                <div
+                  style={{
+                    alignSelf: "center",
+                    padding: "0.55rem 1.3rem",
+                    borderRadius: "999px",
+                    background: "rgba(0, 0, 0, 0.72)",
+                    border: "1px solid rgba(245, 158, 11, 0.45)",
+                    color: "#FDE68A",
+                    fontSize: "0.72rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.22em",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  Starting Presentation…
+                </div>
+                <div className="nsg-zoom-bar-bottom" style={{ height: "64px", background: "#000000" }} />
+              </div>
+            )}
+
+            {/* Big-Screen Presentation Cinema Theater with Raised-Hand Q&A */}
             {presentationOpen && (
               <ConferenceCinemaModal
                 projectId={snapshot.project.id}
                 projectName={snapshot.project.name}
-                roomKey={
-                  seatedSeat?.roomKey ||
-                  (currentRoom?.key === "presentation" ? "presentation" : "conference")
-                }
-                seatLabel={seatedSeat?.label || "Audience Seat"}
+                roomKey="presentation"
+                seatLabel={seatedSeat?.roomKey === "presentation" ? seatedSeat.label : "Front Row Left"}
                 agents={snapshot.agents}
                 onHandRaisedChange={setHandRaised}
                 onClose={() => {
+                  window.clearTimeout(zoomTimerRef.current);
+                  setPresentationZooming(false);
                   setPresentationOpen(false);
+                  setAskStartPresentation(false);
                   setHandRaised(false);
                   setSeatedSeat(null);
                   void refreshProjectNow();
@@ -1155,7 +1307,7 @@ export default function AnimationGame() {
             />
 
             {/* Touch Controls (visible only on mobile/tablet/coarse-pointer devices) */}
-            {view3D && !selectedAgent && !studioAgent && !presentationOpen && (
+            {view3D && !selectedAgent && !studioAgent && !presentationOpen && !presentationZooming && (
               <MobileTouchControls
                 virtualKeysRef={virtualKeysRef}
                 nearbyAgent={nearbyAgent}
@@ -1226,6 +1378,31 @@ export default function AnimationGame() {
         @media (max-width: 900px), (hover: none) and (pointer: coarse) {
           .nsg-touch-controls { display: grid !important; }
         }
+        @keyframes nsgPromptPop {
+          from { opacity: 0; transform: translate(-50%, 16px) scale(0.95); }
+          to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        @keyframes nsgBarTop {
+          from { transform: translateY(-100%); }
+          to { transform: translateY(0); }
+        }
+        @keyframes nsgBarBottom {
+          from { transform: translateY(100%); }
+          to { transform: translateY(0); }
+        }
+        @keyframes nsgMovieOpen {
+          from { opacity: 0; transform: scale(0.84); }
+          to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes nsgCinemaFade {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        .nsg-prompt-pop { animation: nsgPromptPop 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+        .nsg-zoom-bar-top { animation: nsgBarTop 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .nsg-zoom-bar-bottom { animation: nsgBarBottom 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .nsg-cinema-backdrop { animation: nsgCinemaFade 0.38s ease-out forwards; }
+        .nsg-movie-screen { animation: nsgMovieOpen 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
       `}</style>
     </div>
   );

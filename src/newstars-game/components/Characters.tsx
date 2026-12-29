@@ -18,6 +18,7 @@ interface AgentCharacterProps {
   speechBubble?: string | null;
   playerPosRef: React.MutableRefObject<{ x: number; z: number; yaw: number; moving: boolean }>;
   onSelect: (agent: AgentInfo) => void;
+  onSeatedChange?: (agentKey: string, seated: boolean) => void;
 }
 
 /**
@@ -25,6 +26,8 @@ interface AgentCharacterProps {
  * Each of the 13 specialists renders a unique custom character appearance
  * (with optional GLB/GLTF + AnimationMixer override), smooth blended
  * animations (idle, walk, run, sit/type at desk, talk gestures, celebrate),
+ * reliable collision-free chair entry/exit (steps cleanly clear beside chair
+ * before turning to greet or walking via A*), eye-contact head tracking,
  * distance-based LOD, proximity interaction prompt, and click-to-chat.
  */
 export function AgentCharacter({
@@ -35,6 +38,7 @@ export function AgentCharacter({
   speechBubble = null,
   playerPosRef,
   onSelect,
+  onSeatedChange,
 }: AgentCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const beaconRef = useRef<THREE.Mesh>(null);
@@ -42,22 +46,64 @@ export function AgentCharacter({
   const labelAlphaRef = useRef(0);
   const hoveredRef = useRef(false);
   const downPosRef = useRef<{ x: number; y: number } | null>(null);
+  const lookYawRef = useRef(0);
+  const speedRef = useRef(0);
+
   const [isWalking, setIsWalking] = useState(false);
-  const [atDesk, setAtDesk] = useState(true);
+  const [isRunning, setIsRunning] = useState(false);
+  const [isSeated, setIsSeated] = useState(true);
   const walkingRef = useRef(false);
-  const atDeskRef = useRef(true);
+  const runningRef = useRef(false);
+  const seatedRef = useRef(true);
+  const onSeatedRef = useRef(onSeatedChange);
+  useEffect(() => {
+    onSeatedRef.current = onSeatedChange;
+  }, [onSeatedChange]);
 
   const curPos = useRef(new THREE.Vector3(agent.target_pos[0], 0, agent.target_pos[2]));
   const pathRef = useRef<GridPoint[]>([]);
-  const lastGoalRef = useRef<string>(`${agent.target_pos[0].toFixed(2)},${agent.target_pos[2].toFixed(2)}`);
+  const lastGoalRef = useRef<string>("");
 
-  // Recompute collision-free A* doorway path whenever target_pos changes
+  // Clear open aisle spot diagonally beside the ergonomic chair (guaranteed zero clip across all 13 rooms!)
+  const deskSideX = agent.desk_pos[0] - 0.62;
+  const deskSideZ = agent.desk_pos[2] + 0.52;
+  const wantsSitAtDesk =
+    Math.hypot(agent.target_pos[0] - agent.desk_pos[0], agent.target_pos[2] - agent.desk_pos[2]) < 0.3 &&
+    !nearby &&
+    !selected &&
+    agent.state !== "COLLABORATING" &&
+    agent.state !== "IN_MEETING" &&
+    agent.state !== "WAITING_FOR_APPROVAL" &&
+    agent.state !== "COMPLETED";
+
+  const goalX = wantsSitAtDesk
+    ? agent.desk_pos[0]
+    : Math.hypot(agent.target_pos[0] - agent.desk_pos[0], agent.target_pos[2] - agent.desk_pos[2]) < 0.3
+      ? deskSideX
+      : agent.target_pos[0];
+  const goalZ = wantsSitAtDesk
+    ? agent.desk_pos[2] + 0.03
+    : Math.hypot(agent.target_pos[0] - agent.desk_pos[0], agent.target_pos[2] - agent.desk_pos[2]) < 0.3
+      ? deskSideZ
+      : agent.target_pos[2];
+
+  // Recompute collision-free A* doorway path whenever the logical destination changes
   useEffect(() => {
-    const gk = `${agent.target_pos[0].toFixed(2)},${agent.target_pos[2].toFixed(2)}`;
+    const gk = `${goalX.toFixed(2)},${goalZ.toFixed(2)}`;
     if (gk === lastGoalRef.current) return;
     lastGoalRef.current = gk;
-    pathRef.current = computePath(curPos.current.x, curPos.current.z, agent.target_pos[0], agent.target_pos[2]);
-  }, [agent.target_pos]);
+    const distToGoal = Math.hypot(goalX - curPos.current.x, goalZ - curPos.current.z);
+    if (distToGoal < 1.35) {
+      // Short step cleanly between chair seat and aisle side spot (no A* detour needed)
+      pathRef.current = [[goalX, goalZ]];
+    } else {
+      const astar = computePath(curPos.current.x, curPos.current.z, goalX, goalZ);
+      // If leaving the chair, step sideways clear of the backrest first before heading down the corridor
+      const leavingChair = Math.hypot(curPos.current.x - agent.desk_pos[0], curPos.current.z - agent.desk_pos[2]) < 0.5;
+      pathRef.current = leavingChair ? [[deskSideX, deskSideZ], ...astar] : astar;
+    }
+  }, [goalX, goalZ, agent.desk_pos, deskSideX, deskSideZ]);
+
   const stateColor = useMemo(() => STATE_COLORS[agent.state] || "#94A3B8", [agent.state]);
   const appearance = useMemo(() => getAgentAppearance(agent), [agent]);
   const seed = useMemo(
@@ -72,59 +118,81 @@ export function AgentCharacter({
     if (!root) return;
 
     const wp = pathRef.current[0];
-    const tx = wp ? wp[0] : agent.target_pos[0];
-    const tz = wp ? wp[1] : agent.target_pos[2];
+    const tx = wp ? wp[0] : goalX;
+    const tz = wp ? wp[1] : goalZ;
     const dx = tx - curPos.current.x;
     const dz = tz - curPos.current.z;
     const dist = Math.hypot(dx, dz);
-    const totalDist = Math.hypot(agent.target_pos[0] - curPos.current.x, agent.target_pos[2] - curPos.current.z);
-    const walking = totalDist > 0.12;
+    const totalDist = Math.hypot(goalX - curPos.current.x, goalZ - curPos.current.z);
+    const walking = totalDist > 0.08;
+    const running = walking && totalDist > 5.0;
 
     if (walking !== walkingRef.current) {
       walkingRef.current = walking;
       setIsWalking(walking);
     }
-
-    const nearHomeDesk = Math.hypot(curPos.current.x - agent.desk_pos[0], curPos.current.z - agent.desk_pos[2]) < 1.2;
-    if (nearHomeDesk !== atDeskRef.current) {
-      atDeskRef.current = nearHomeDesk;
-      setAtDesk(nearHomeDesk);
+    if (running !== runningRef.current) {
+      runningRef.current = running;
+      setIsRunning(running);
     }
 
+    // Smooth acceleration / deceleration so starts & stops feel weighty and human
+    const targetSpeed = walking ? (totalDist < 0.7 ? 1.8 : running ? 4.4 : 3.0) : 0;
+    speedRef.current = THREE.MathUtils.lerp(speedRef.current, targetSpeed, 1 - Math.exp(-10 * dt));
+
     if (walking) {
-      const speed = totalDist > 5 ? 4.4 : 3.2;
-      const step = Math.min(speed * dt, Math.max(dist, 0.001));
+      const step = Math.min(Math.max(speedRef.current, 0.6) * dt, Math.max(dist, 0.001));
       if (dist > 0.01) {
         curPos.current.x += (dx / dist) * step;
         curPos.current.z += (dz / dist) * step;
         const desiredYaw = Math.atan2(dx, dz);
         const diff = Math.atan2(Math.sin(desiredYaw - root.rotation.y), Math.cos(desiredYaw - root.rotation.y));
-        root.rotation.y += diff * Math.min(1, 10 * dt);
+        root.rotation.y += diff * Math.min(1, 11 * dt);
       }
-      if (wp && dist <= step + 0.08) {
+      if (wp && dist <= step + 0.06) {
         pathRef.current.shift();
       }
+    } else if (wantsSitAtDesk) {
+      // Face dual monitors cleanly when seated at the ergonomic chair
+      const diff = Math.atan2(Math.sin(Math.PI - root.rotation.y), Math.cos(Math.PI - root.rotation.y));
+      root.rotation.y += diff * Math.min(1, 8 * dt);
     } else if (nearby || selected) {
-      // Smoothly turn to face the founder when conversing
+      // Smoothly turn to face the founder from clear aisle floor (zero chair clipping!)
       const px = playerPosRef.current.x - curPos.current.x;
       const pz = playerPosRef.current.z - curPos.current.z;
       const desiredYaw = Math.atan2(px, pz);
       const diff = Math.atan2(Math.sin(desiredYaw - root.rotation.y), Math.cos(desiredYaw - root.rotation.y));
       root.rotation.y += diff * Math.min(1, 8 * dt);
-    } else if (nearHomeDesk && (agent.state === "WORKING" || agent.state === "TESTING" || agent.state === "PLANNING")) {
-      // Face monitors slightly inward when seated working at desk
-      const diff = Math.atan2(Math.sin(Math.PI - root.rotation.y), Math.cos(Math.PI - root.rotation.y));
-      root.rotation.y += diff * Math.min(1, 6 * dt);
     } else {
-      // Face room doorway cleanly when greeting/idle
+      // Face room doorway cleanly when greeting/idle beside desk
       const diff = Math.atan2(Math.sin(0 - root.rotation.y), Math.cos(0 - root.rotation.y));
-      root.rotation.y += diff * Math.min(1, 5 * dt);
+      root.rotation.y += diff * Math.min(1, 5.5 * dt);
+    }
+
+    // Only flip to seated posture once the avatar has actually reached the chair seat
+    const actuallySeated = wantsSitAtDesk && !walking && totalDist <= 0.14;
+    if (actuallySeated !== seatedRef.current) {
+      seatedRef.current = actuallySeated;
+      setIsSeated(actuallySeated);
+      onSeatedRef.current?.(agent.agent_key, actuallySeated);
+    }
+
+    // Subtle natural head eye-contact tracking toward founder when standing within 5.5m
+    const px = playerPosRef.current.x - curPos.current.x;
+    const pz = playerPosRef.current.z - curPos.current.z;
+    const pDist = Math.hypot(px, pz);
+    if (!walking && !actuallySeated && pDist < 5.5) {
+      const worldToPlayer = Math.atan2(px, pz);
+      const rel = Math.atan2(Math.sin(worldToPlayer - root.rotation.y), Math.cos(worldToPlayer - root.rotation.y));
+      lookYawRef.current = THREE.MathUtils.clamp(rel, -0.52, 0.52);
+    } else {
+      lookYawRef.current = 0;
     }
 
     root.position.set(curPos.current.x, 0, curPos.current.z);
 
     if (beaconRef.current) {
-      beaconRef.current.position.y = 2.08 + Math.sin(t * 3 + tz) * 0.05;
+      beaconRef.current.position.y = (actuallySeated ? 1.92 : 2.08) + Math.sin(t * 3 + tz) * 0.05;
       beaconRef.current.rotation.y = t * 1.6;
       const pulse =
         agent.state === "WAITING_FOR_APPROVAL"
@@ -136,10 +204,6 @@ export function AgentCharacter({
     }
 
     // Slow, smooth proximity reveal animation for the bot's name card (zero React re-renders)
-    const pDist = Math.hypot(
-      playerPosRef.current.x - curPos.current.x,
-      playerPosRef.current.z - curPos.current.z
-    );
     let targetAlpha = 0;
     if (nearby || selected || hoveredRef.current) {
       targetAlpha = 1;
@@ -170,8 +234,10 @@ export function AgentCharacter({
       config={appearance}
       state={agent.state}
       walking={isWalking}
+      running={isRunning}
       talking={nearby || selected}
-      sittingAtDesk={atDesk && !nearby && !selected}
+      sittingAtDesk={isSeated}
+      lookYawRef={lookYawRef}
       seed={seed}
     />
   );

@@ -8,6 +8,7 @@ interface Workstation3DProps {
   agentKey: string;
   accentColor: string;
   active: boolean;
+  occupied?: boolean;
 }
 
 /**
@@ -28,6 +29,7 @@ export default function Workstation3D({
   agentKey,
   accentColor,
   active,
+  occupied = true,
 }: Workstation3DProps) {
   const fanGroupRef = useRef<THREE.Group>(null);
   const fanRefs = useRef<Array<THREE.Mesh | null>>([]);
@@ -51,6 +53,15 @@ export default function Workstation3D({
     }
     if (fanGroupRef.current) {
       fanGroupRef.current.rotation.z += dt * (active ? 6.0 : 2.0);
+    }
+    // Gently tuck chair closer to desk when bot stands up, pull back smoothly when seated
+    if (chairRef.current) {
+      const targetZ = occupied ? 0.85 : 0.68;
+      chairRef.current.position.z = THREE.MathUtils.lerp(
+        chairRef.current.position.z,
+        targetZ,
+        1 - Math.exp(-6 * dt)
+      );
     }
   });
 

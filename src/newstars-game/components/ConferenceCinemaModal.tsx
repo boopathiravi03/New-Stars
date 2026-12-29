@@ -306,29 +306,61 @@ export default function ConferenceCinemaModal({
       role="dialog"
       aria-modal="true"
       aria-label="Big Screen Conference Presentation"
+      className="nsg-cinema-backdrop"
       style={{
         position: "absolute",
         inset: 0,
-        background: "radial-gradient(ellipse at 50% 35%, rgba(12, 12, 24, 0.42) 0%, rgba(4, 6, 12, 0.84) 100%)",
-        backdropFilter: "blur(4px)",
+        background: "radial-gradient(ellipse at 50% 42%, rgba(8, 10, 20, 0.72) 0%, rgba(0, 0, 0, 0.94) 100%)",
+        backdropFilter: "blur(6px)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        padding: "1rem",
+        padding: "2.6rem 1.25rem",
         zIndex: 55,
       }}
     >
+      {/* Top & bottom cinema letterbox bars framing the big screen like a movie */}
       <div
+        aria-hidden="true"
+        className="nsg-letterbox-top"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: "36px",
+          background: "#000000",
+          borderBottom: "1px solid rgba(255,255,255,0.06)",
+          pointerEvents: "none",
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="nsg-letterbox-bottom"
+        style={{
+          position: "absolute",
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: "36px",
+          background: "#000000",
+          borderTop: "1px solid rgba(255,255,255,0.06)",
+          pointerEvents: "none",
+        }}
+      />
+
+      <div
+        className="nsg-movie-screen"
         style={{
           width: "100%",
-          maxWidth: "1060px",
-          maxHeight: "calc(100vh - 96px)",
+          maxWidth: "1120px",
+          maxHeight: "calc(100vh - 128px)",
           display: "flex",
           flexDirection: "column",
           borderRadius: "14px",
-          background: "linear-gradient(160deg, rgba(14, 16, 28, 0.96), rgba(9, 10, 18, 0.97))",
+          background: "linear-gradient(160deg, rgba(14, 16, 28, 0.97), rgba(6, 7, 14, 0.98))",
           border: `1.5px solid ${askOpen ? "#F59E0B" : accent}88`,
-          boxShadow: `0 28px 90px rgba(0, 0, 0, 0.78), 0 0 42px ${askOpen ? "rgba(245,158,11,0.22)" : `${accent}26`}`,
+          boxShadow: `0 32px 110px rgba(0, 0, 0, 0.9), 0 0 60px ${askOpen ? "rgba(245,158,11,0.28)" : `${accent}30`}`,
           overflow: "hidden",
         }}
       >

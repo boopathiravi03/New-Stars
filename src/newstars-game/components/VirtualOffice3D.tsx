@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
@@ -37,6 +37,7 @@ interface VirtualOffice3DProps {
   seatedSeat?: SeatSpec | null;
   handRaised?: boolean;
   presentationActive?: boolean;
+  presentationZooming?: boolean;
   onMouseLookChange?: (active: boolean) => void;
   onSelectAgent: (agent: AgentInfo) => void;
   onNearbyAgentChange: (agent: AgentInfo | null) => void;
@@ -412,32 +413,48 @@ function RoomMesh({ room, highlighted, awaitingApproval }: { room: RoomSpec; hig
 
       {room.isPresentation && (
         <group>
-          {/* Elevated glowing demo stage + audience benches */}
+          {/* Elevated glowing demo stage (plush theater benches rendered in OfficeProps3D) */}
           <mesh position={[0, 0.12, -1.6]}>
-            <boxGeometry args={[6.4, 0.24, 2.4]} />
+            <boxGeometry args={[6.8, 0.24, 2.5]} />
             <meshStandardMaterial color="#2B241A" emissive="#F59E0B" emissiveIntensity={0.08} roughness={0.55} metalness={0.25} />
           </mesh>
-          <mesh position={[-2.2, 0.28, 1.2]}>
-            <boxGeometry args={[2.6, 0.42, 0.65]} />
-            <meshStandardMaterial color="#262837" roughness={0.65} metalness={0.2} />
+          {/* Glowing amber front stage edge LED strip */}
+          <mesh position={[0, 0.23, -0.34]}>
+            <boxGeometry args={[6.8, 0.03, 0.04]} />
+            <meshBasicMaterial color="#F59E0B" />
           </mesh>
-          <mesh position={[2.2, 0.28, 1.2]}>
-            <boxGeometry args={[2.6, 0.42, 0.65]} />
-            <meshStandardMaterial color="#262837" roughness={0.65} metalness={0.2} />
-          </mesh>
-          <mesh position={[-2.2, 0.28, 2.6]}>
-            <boxGeometry args={[2.6, 0.42, 0.65]} />
-            <meshStandardMaterial color="#262837" roughness={0.65} metalness={0.2} />
-          </mesh>
-          <mesh position={[2.2, 0.28, 2.6]}>
-            <boxGeometry args={[2.6, 0.42, 0.65]} />
-            <meshStandardMaterial color="#262837" roughness={0.65} metalness={0.2} />
-          </mesh>
-          {/* Speaker podium */}
-          <mesh position={[2.0, 0.66, -1.3]}>
-            <boxGeometry args={[0.55, 0.88, 0.45]} />
-            <meshStandardMaterial color="#3A2D1E" emissive="#F59E0B" emissiveIntensity={0.18} roughness={0.4} metalness={0.35} />
-          </mesh>
+          {/* Sculpted presenter lectern podium with angled top & gooseneck microphone */}
+          <group position={[2.1, 0.24, -1.3]}>
+            {/* Weighted base plate */}
+            <mesh position={[0, 0.03, 0]}>
+              <boxGeometry args={[0.64, 0.06, 0.52]} />
+              <meshStandardMaterial color="#18181B" roughness={0.35} metalness={0.8} />
+            </mesh>
+            {/* Tapered walnut pedestal column */}
+            <mesh position={[0, 0.48, 0]}>
+              <boxGeometry args={[0.48, 0.84, 0.36]} />
+              <meshStandardMaterial color="#4A3220" roughness={0.45} metalness={0.2} />
+            </mesh>
+            {/* Front glowing amber accent trim */}
+            <mesh position={[0, 0.5, 0.185]}>
+              <boxGeometry args={[0.36, 0.04, 0.015]} />
+              <meshBasicMaterial color="#F59E0B" />
+            </mesh>
+            {/* Angled presenter reading desk top */}
+            <mesh position={[0, 0.92, 0.02]} rotation={[0.2, 0, 0]}>
+              <boxGeometry args={[0.66, 0.045, 0.48]} />
+              <meshStandardMaterial color="#27272A" roughness={0.36} metalness={0.65} />
+            </mesh>
+            {/* Gooseneck microphone */}
+            <mesh position={[-0.18, 1.06, -0.08]} rotation={[0.35, 0, -0.15]}>
+              <cylinderGeometry args={[0.008, 0.01, 0.26, 8]} />
+              <meshStandardMaterial color="#09090B" metalness={0.8} roughness={0.3} />
+            </mesh>
+            <mesh position={[-0.15, 1.18, -0.03]}>
+              <sphereGeometry args={[0.022, 10, 10]} />
+              <meshStandardMaterial color="#F59E0B" emissive="#F59E0B" emissiveIntensity={0.4} metalness={0.7} roughness={0.25} />
+            </mesh>
+          </group>
         </group>
       )}
 
@@ -498,6 +515,7 @@ function OfficeSceneContent({
   seatedSeat = null,
   handRaised = false,
   presentationActive = false,
+  presentationZooming = false,
   onMouseLookChange,
   onSelectAgent,
   onNearbyAgentChange,
@@ -517,11 +535,17 @@ function OfficeSceneContent({
   const onMouseLookRef = useRef(onMouseLookChange);
   const lastRoomRef = useRef<string>("");
   const lastNearbyRef = useRef<string>("");
+  const [seatedMap, setSeatedMap] = useState<Record<string, boolean>>({});
+  const handleSeatedChange = useCallback((agentKey: string, seated: boolean) => {
+    setSeatedMap((prev) => (prev[agentKey] === seated ? prev : { ...prev, [agentKey]: seated }));
+  }, []);
+
   const agentsRef = useRef<AgentInfo[]>(agents);
   const onNearbyRef = useRef(onNearbyAgentChange);
   const onSelectRef = useRef(onSelectAgent);
   const seatedSeatRef = useRef<SeatSpec | null>(seatedSeat);
   const presentationActiveRef = useRef<boolean>(presentationActive);
+  const presentationZoomingRef = useRef<boolean>(presentationZooming);
   const onStandUpRef = useRef(onStandUp);
   useEffect(() => {
     agentsRef.current = agents;
@@ -533,6 +557,9 @@ function OfficeSceneContent({
   useEffect(() => {
     presentationActiveRef.current = presentationActive;
   }, [presentationActive]);
+  useEffect(() => {
+    presentationZoomingRef.current = presentationZooming;
+  }, [presentationZooming]);
   useEffect(() => {
     seatedSeatRef.current = seatedSeat;
     if (seatedSeat) {
@@ -724,7 +751,7 @@ function OfficeSceneContent({
 
     const p = playerRef.current;
     const activeSeat = seatedSeatRef.current;
-    if (activeSeat && presentationActiveRef.current) {
+    if (activeSeat && (presentationActiveRef.current || presentationZoomingRef.current)) {
       p.x = activeSeat.pos[0];
       p.z = activeSeat.pos[2];
       p.yaw = activeSeat.yaw;
@@ -817,18 +844,16 @@ function OfficeSceneContent({
     const o = orbitRef.current;
     const smooth = 1 - Math.exp(-9 * dt);
     const mode = viewRef.current;
-    if (presentationActiveRef.current) {
-      const theaterRoom = seatedSeatRef.current?.roomKey || (lastRoomRef.current === "presentation" ? "presentation" : "conference");
-      const targetCam = theaterRoom === "presentation"
-        ? new THREE.Vector3(-11, 2.35, 26.1)
-        : new THREE.Vector3(0, 2.45, 2.05);
-      const lookTarget = theaterRoom === "presentation"
-        ? new THREE.Vector3(-11, 1.65, 17.72)
-        : new THREE.Vector3(0, 1.68, -6.28);
-      camera.position.lerp(targetCam, 1 - Math.exp(-5 * dt));
+    if (presentationZoomingRef.current || presentationActiveRef.current) {
+      const zooming = presentationZoomingRef.current;
+      // Dolly straight into the Product Presentation Room's back-wall OLED display like a movie
+      const targetCam = new THREE.Vector3(-11, 1.56, zooming ? 19.82 : 20.4);
+      const lookTarget = new THREE.Vector3(-11, 1.56, 17.72);
+      const targetFov = zooming ? 38 : 44;
+      camera.position.lerp(targetCam, 1 - Math.exp(-(zooming ? 3.8 : 5.2) * dt));
       camera.lookAt(lookTarget);
-      if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - 52) > 0.2) {
-        camera.fov = THREE.MathUtils.lerp(camera.fov, 52, smooth);
+      if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - targetFov) > 0.2) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-4.5 * dt));
         camera.updateProjectionMatrix();
       }
     } else if (mode === "firstperson") {
@@ -960,7 +985,7 @@ function OfficeSceneContent({
         );
       })}
 
-      {/* Fully assembled ergonomic workstations: desks, dual live CanvasTexture displays, PCs, peripherals & chairs */}
+      {/* Fully assembled ergonomic workstations: desks, dual live CanvasTexture displays, PCs, peripherals & auto-tucking chairs */}
       {agents.map((ag) => (
         <Workstation3D
           key={`desk-${ag.agent_key}`}
@@ -968,6 +993,7 @@ function OfficeSceneContent({
           agentKey={ag.agent_key}
           accentColor={ag.accent_color}
           active={ag.state === "WORKING" || ag.state === "TESTING" || ag.state === "COLLABORATING" || ag.state === "PLANNING"}
+          occupied={seatedMap[ag.agent_key] ?? true}
         />
       ))}
 
@@ -985,16 +1011,17 @@ function OfficeSceneContent({
             speechBubble={targetAg ? `Handing off → ${targetAg.name.split(" ")[0]}` : null}
             playerPosRef={playerRef}
             onSelect={onSelectAgent}
+            onSeatedChange={handleSeatedChange}
           />
         );
       })}
 
-      {/* Human Founder Avatar (hidden in First-Person inside-sim view, shown while seated in audience POV) */}
+      {/* Human Founder Avatar (hidden in First-Person inside-sim view, shown while seated before zoom-in) */}
       <PlayerAvatar
         positionRef={playerRef}
         hidden={cameraView === "firstperson" && !presentationActive}
         seated={Boolean(seatedSeat)}
-        seatY={seatedSeat?.roomKey === "presentation" ? 0.11 : 0}
+        seatY={seatedSeat?.roomKey === "presentation" ? 0.06 : 0}
         handRaised={handRaised}
       />
     </>

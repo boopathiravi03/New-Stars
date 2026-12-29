@@ -203,14 +203,30 @@ export default function OfficeProps3D({ rooms, seatedSeatId = null, onSeatClick 
               </group>
             )}
 
-            {/* Clickable audience bench seats inside the Product Presentation Room */}
+            {/* Plush sculpted clickable cinema theater sofas inside the Product Presentation Room */}
             {r.isPresentation && (
               <group>
+                {/* Soft glowing center aisle walkway strip pointing straight to the stage */}
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.022, 1.85]}>
+                  <planeGeometry args={[1.1, 3.0]} />
+                  <meshStandardMaterial color="#F59E0B" transparent opacity={0.1} roughness={0.9} />
+                </mesh>
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-0.58, 0.026, 1.85]}>
+                  <planeGeometry args={[0.04, 2.9]} />
+                  <meshBasicMaterial color="#F59E0B" transparent opacity={0.65} />
+                </mesh>
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.58, 0.026, 1.85]}>
+                  <planeGeometry args={[0.04, 2.9]} />
+                  <meshBasicMaterial color="#F59E0B" transparent opacity={0.65} />
+                </mesh>
+
                 {presentationSeats.map((seat) => {
                   const lx = seat.pos[0] - cx;
                   const lz = seat.pos[2] - cz;
                   const isActive = seatedSeatId === seat.id;
                   const isHover = hoveredSeatId === seat.id;
+                  const cushionCol = isActive ? "#0E7490" : isHover ? "#3F4668" : "#282F48";
+                  const trimCol = isActive ? "#22D3EE" : isHover ? "#FBBF24" : "#F59E0B";
                   return (
                     <group
                       key={seat.id}
@@ -229,21 +245,77 @@ export default function OfficeProps3D({ rooms, seatedSeatId = null, onSeatClick 
                         document.body.style.cursor = "";
                       }}
                     >
-                      {/* Invisible generous click hitbox spanning bench seat */}
-                      <mesh position={[0, 0.4, 0]}>
-                        <boxGeometry args={[2.5, 0.5, 0.72]} />
-                        <meshBasicMaterial transparent opacity={0} />
+                      {/* Brushed steel pedestal frame legs resting flush at y = 0 */}
+                      {[-0.96, 0.96].map((tx) => (
+                        <group key={tx} position={[tx, 0, 0]}>
+                          <mesh position={[0, 0.14, 0]}>
+                            <boxGeometry args={[0.06, 0.28, 0.46]} />
+                            <meshStandardMaterial color="#1F2937" roughness={0.38} metalness={0.82} />
+                          </mesh>
+                          <mesh position={[0, 0.02, 0]}>
+                            <boxGeometry args={[0.1, 0.04, 0.56]} />
+                            <meshStandardMaterial color="#09090B" roughness={0.55} metalness={0.6} />
+                          </mesh>
+                        </group>
+                      ))}
+                      {/* Solid steel seat base beam */}
+                      <mesh position={[0, 0.28, 0]}>
+                        <boxGeometry args={[2.12, 0.06, 0.5]} />
+                        <meshStandardMaterial color="#18181B" roughness={0.42} metalness={0.78} />
                       </mesh>
-                      {/* Glowing seat cushion highlight */}
-                      <mesh position={[0, 0.505, 0]}>
-                        <boxGeometry args={[1.45, 0.03, 0.56]} />
+                      {/* Soft glowing under-seat theater LED strip */}
+                      <mesh position={[0, 0.26, -0.255]}>
+                        <boxGeometry args={[1.92, 0.022, 0.015]} />
+                        <meshBasicMaterial color={trimCol} />
+                      </mesh>
+                      {/* Plush upholstered wide seat cushion (top flush at y = 0.44m) */}
+                      <mesh position={[0, 0.375, -0.02]}>
+                        <boxGeometry args={[2.02, 0.13, 0.52]} />
                         <meshStandardMaterial
-                          color={isActive ? "#22D3EE" : "#F59E0B"}
-                          emissive={isActive ? "#22D3EE" : "#F59E0B"}
-                          emissiveIntensity={isActive ? 0.65 : isHover ? 0.48 : 0.12}
+                          color={cushionCol}
+                          emissive={isActive ? "#22D3EE" : isHover ? "#F59E0B" : "#000000"}
+                          emissiveIntensity={isActive ? 0.28 : isHover ? 0.22 : 0}
+                          roughness={0.72}
+                        />
+                      </mesh>
+                      {/* Subtle front rounded bolster edge */}
+                      <mesh position={[0, 0.375, -0.27]} rotation={[0, 0, Math.PI / 2]}>
+                        <cylinderGeometry args={[0.065, 0.065, 2.02, 12]} />
+                        <meshStandardMaterial color={cushionCol} roughness={0.72} />
+                      </mesh>
+                      {/* Reclined plush backrest behind avatar (+Z local, avatar faces north -Z) */}
+                      <mesh position={[0, 0.65, 0.24]} rotation={[0.14, 0, 0]}>
+                        <boxGeometry args={[2.04, 0.48, 0.12]} />
+                        <meshStandardMaterial
+                          color={isActive ? "#0891B2" : isHover ? "#464E75" : "#313858"}
+                          roughness={0.74}
+                        />
+                      </mesh>
+                      {/* Sleek amber/cyan top trim bar crowning the backrest */}
+                      <mesh position={[0, 0.89, 0.272]} rotation={[0.14, 0, 0]}>
+                        <boxGeometry args={[1.96, 0.032, 0.05]} />
+                        <meshBasicMaterial color={trimCol} />
+                      </mesh>
+                      {/* Outer walnut-capped armrests framing each sofa bench */}
+                      {[-1.06, 1.06].map((ax) => (
+                        <group key={ax} position={[ax, 0.48, 0.0]}>
+                          <mesh position={[0, -0.02, 0]}>
+                            <boxGeometry args={[0.11, 0.32, 0.56]} />
+                            <meshStandardMaterial color="#1F2437" roughness={0.68} />
+                          </mesh>
+                          <mesh position={[0, 0.15, 0]}>
+                            <boxGeometry args={[0.13, 0.04, 0.58]} />
+                            <meshStandardMaterial color="#6B4A31" roughness={0.42} metalness={0.12} />
+                          </mesh>
+                        </group>
+                      ))}
+                      {/* Subtle seat cushion target ring showing clearly where to click & sit */}
+                      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.445, -0.02]}>
+                        <ringGeometry args={[0.26, 0.33, 24]} />
+                        <meshBasicMaterial
+                          color={trimCol}
                           transparent
-                          opacity={isActive ? 0.75 : isHover ? 0.52 : 0.18}
-                          roughness={0.5}
+                          opacity={isActive ? 0.92 : isHover ? 0.8 : 0.32}
                         />
                       </mesh>
                     </group>

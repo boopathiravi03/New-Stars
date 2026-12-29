@@ -10,6 +10,7 @@ export interface StylizedBot3DProps {
   running?: boolean;
   talking?: boolean;
   sittingAtDesk?: boolean;
+  lookYawRef?: React.MutableRefObject<number>;
   enableLod?: boolean;
   seed?: number;
 }
@@ -114,6 +115,7 @@ export default function StylizedBot3D({
   running = false,
   talking = false,
   sittingAtDesk = false,
+  lookYawRef,
   enableLod = true,
   seed = 0,
 }: StylizedBot3DProps) {
@@ -151,22 +153,23 @@ export default function StylizedBot3D({
       highDetail = camera.position.distanceTo(worldPosVec.current) < 24;
     }
 
-    const isWorking = !walking && (state === "WORKING" || state === "TESTING" || state === "PLANNING" || state === "THINKING");
-    const isSitting = sittingAtDesk && !walking && isWorking;
-    const isCelebrating = state === "COMPLETED" && !walking;
-    const isAlert = state === "WAITING_FOR_APPROVAL" && !walking;
-    const isTalking = talking || (!walking && (state === "COLLABORATING" || state === "IN_MEETING"));
+    const isWorking = !walking && (state === "WORKING" || state === "TESTING" || state === "PLANNING" || state === "THINKING" || state === "IDLE");
+    const isSitting = sittingAtDesk && !walking;
+    const isTyping = isSitting && state !== "IDLE";
+    const isCelebrating = state === "COMPLETED" && !walking && !isSitting;
+    const isAlert = state === "WAITING_FOR_APPROVAL" && !walking && !isSitting;
+    const isTalking = talking || (!walking && !isSitting && (state === "COLLABORATING" || state === "IN_MEETING"));
 
     // ── Smooth hip & body height (sit / walk bounce / idle breath / celebrate) ──
     let targetBodyY = Math.sin(t * 2.0) * 0.012;
     let targetPitch = 0;
     if (walking) {
       const freq = running ? 13 : 9.2;
-      targetBodyY = Math.abs(Math.sin(t * freq)) * (running ? 0.075 : 0.042);
-      targetPitch = running ? 0.14 : 0.05;
+      targetBodyY = Math.abs(Math.sin(t * freq)) * (running ? 0.072 : 0.042);
+      targetPitch = running ? 0.14 : 0.06;
     } else if (isSitting) {
-      targetBodyY = -0.17;
-      targetPitch = 0.08;
+      targetBodyY = -0.165;
+      targetPitch = isTyping ? 0.1 : 0.03;
     } else if (isCelebrating) {
       targetBodyY = Math.abs(Math.sin(t * 5.5)) * 0.09;
     }
@@ -176,7 +179,7 @@ export default function StylizedBot3D({
       bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, targetPitch, blend);
     }
 
-    // ── Legs & Knees (stride / sit / stand) ──
+    // ── Legs & Knees (stride / sit cleanly on chair cushion / stand flush at y = 0) ──
     if (leftLegRef.current && rightLegRef.current && leftKneeRef.current && rightKneeRef.current) {
       let lHip = 0;
       let rHip = 0;
@@ -190,10 +193,10 @@ export default function StylizedBot3D({
         lKnee = Math.max(0, -lHip * 0.65);
         rKnee = Math.max(0, -rHip * 0.65);
       } else if (isSitting) {
-        lHip = -1.35;
-        rHip = -1.35;
-        lKnee = 1.35;
-        rKnee = 1.35;
+        lHip = -1.42;
+        rHip = -1.42;
+        lKnee = 1.42;
+        rKnee = 1.42;
       }
       leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, lHip, blend);
       rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, rHip, blend);
@@ -201,7 +204,7 @@ export default function StylizedBot3D({
       rightKneeRef.current.rotation.x = THREE.MathUtils.lerp(rightKneeRef.current.rotation.x, rKnee, blend);
     }
 
-    // ── Arms (typing, speaking gestures, waving, walking, relaxed A-pose) ──
+    // ── Arms (typing, seated rest, speaking gestures, waving, walking, relaxed A-pose) ──
     if (leftArmRef.current && rightArmRef.current) {
       let lX = 0;
       let rX = 0;
@@ -212,16 +215,21 @@ export default function StylizedBot3D({
         const amp = running ? 0.65 : 0.42;
         lX = -Math.sin(t * freq) * amp;
         rX = -lX;
-      } else if (isWorking) {
-        lX = -0.95 + Math.sin(t * 14) * 0.09;
-        rX = -0.95 + Math.cos(t * 14.5) * 0.09;
+      } else if (isTyping) {
+        lX = -1.12 + Math.sin(t * 14) * 0.08;
+        rX = -1.12 + Math.cos(t * 14.5) * 0.08;
         lZ = 0.08;
         rZ = -0.08;
+      } else if (isSitting) {
+        lX = -0.78 + Math.sin(t * 1.4) * 0.03;
+        rX = -0.78 + Math.cos(t * 1.5) * 0.03;
+        lZ = 0.14;
+        rZ = -0.14;
       } else if (isTalking) {
-        lX = -0.45 + Math.sin(t * 3.6) * 0.22;
-        rX = -0.62 + Math.cos(t * 4.1) * 0.25;
-        lZ = 0.24 + Math.sin(t * 2.4) * 0.08;
-        rZ = -0.24 - Math.cos(t * 2.7) * 0.08;
+        lX = -0.42 + Math.sin(t * 3.6) * 0.2;
+        rX = -0.58 + Math.cos(t * 4.1) * 0.22;
+        lZ = 0.24 + Math.sin(t * 2.4) * 0.07;
+        rZ = -0.24 - Math.cos(t * 2.7) * 0.07;
       } else if (isCelebrating) {
         lX = -2.3 + Math.sin(t * 6.5) * 0.22;
         rX = -2.3 + Math.cos(t * 6.5) * 0.22;
@@ -230,9 +238,9 @@ export default function StylizedBot3D({
       } else if (isAlert) {
         rX = -1.65 + Math.sin(t * 4) * 0.14;
         rZ = -0.28;
-      } else {
-        lX = Math.sin(t * 1.6) * 0.04;
-        rX = -Math.sin(t * 1.6) * 0.04;
+      } else if (isWorking) {
+        lX = Math.sin(t * 1.8) * 0.05;
+        rX = -Math.sin(t * 1.8) * 0.05;
       }
       leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, lX, blend);
       rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, rX, blend);
@@ -240,19 +248,22 @@ export default function StylizedBot3D({
       rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, rZ, blend);
     }
 
-    // ── Micro Head, Blinking & Talking Mouth Animation (skipped at far LOD) ──
+    // ── Micro Head Tracking, Smooth Hinge-Lid Blinking & Talking Mouth (skipped at far LOD) ──
     if (highDetail) {
       if (headRef.current) {
-        const nod = isTalking ? Math.sin(t * 4.2) * 0.06 : isWorking ? 0.14 : Math.sin(t * 1.1) * 0.02;
-        const tilt = isTalking ? Math.cos(t * 2.6) * 0.055 : Math.sin(t * 0.9) * 0.025;
+        const nod = isTalking ? Math.sin(t * 4.2) * 0.06 : isTyping ? 0.12 : Math.sin(t * 1.1) * 0.02;
+        const tilt = isTalking ? Math.cos(t * 2.6) * 0.05 : Math.sin(t * 0.9) * 0.022;
+        const lookY = lookYawRef && !walking && !isTyping ? THREE.MathUtils.clamp(lookYawRef.current, -0.52, 0.52) : 0;
         headRef.current.rotation.x = THREE.MathUtils.lerp(headRef.current.rotation.x, nod, blend);
+        headRef.current.rotation.y = THREE.MathUtils.lerp(headRef.current.rotation.y, lookY, blend);
         headRef.current.rotation.z = THREE.MathUtils.lerp(headRef.current.rotation.z, tilt, blend);
       }
       const phase = t % 4.1;
       const blink = phase > 3.92 ? Math.sin(((phase - 3.92) / 0.18) * Math.PI) : 0;
+      const lidRot = -Math.PI * 0.52 + blink * 2.05;
       if (leftLidRef.current && rightLidRef.current) {
-        leftLidRef.current.scale.y = 0.07 + blink * 1.15;
-        rightLidRef.current.scale.y = 0.07 + blink * 1.15;
+        leftLidRef.current.rotation.x = lidRot;
+        rightLidRef.current.rotation.x = lidRot;
       }
       if (mouthRef.current) {
         const talkOpen = isTalking ? 1 + Math.abs(Math.sin(t * 11)) * 0.95 : 1;
@@ -438,44 +449,44 @@ export default function StylizedBot3D({
 
   const renderAccessory = () => {
     if (config.accessory === "smart_glasses") {
-      // Reference iridescent cyan translucent smart glasses!
+      // Reference iridescent cyan translucent smart glasses (cleared in front of eyeballs!)
       return (
-        <group position={[0, 0.014, 0.205]}>
+        <group position={[0, 0.014, 0.242]}>
           {[-0.085, 0.085].map((gx) => (
             <group key={gx} position={[gx, 0, 0]}>
               <mesh>
-                <boxGeometry args={[0.125, 0.088, 0.022]} />
+                <boxGeometry args={[0.125, 0.088, 0.016]} />
                 <meshStandardMaterial
                   color="#67E8F9"
                   emissive="#38BDF8"
                   emissiveIntensity={0.28}
                   transparent
-                  opacity={0.34}
+                  opacity={0.3}
                   roughness={0.08}
                   metalness={0.65}
                 />
               </mesh>
               <mesh position={[0, 0.044, 0]}>
-                <boxGeometry args={[0.132, 0.016, 0.026]} />
+                <boxGeometry args={[0.132, 0.016, 0.022]} />
                 <meshStandardMaterial color="#38BDF8" emissive="#22D3EE" emissiveIntensity={0.45} roughness={0.25} metalness={0.7} />
               </mesh>
               <mesh position={[0, -0.044, 0]}>
-                <boxGeometry args={[0.128, 0.012, 0.024]} />
+                <boxGeometry args={[0.128, 0.012, 0.02]} />
                 <meshStandardMaterial color="#C084FC" emissive="#A855F7" emissiveIntensity={0.35} roughness={0.28} metalness={0.6} />
               </mesh>
             </group>
           ))}
           {/* Bridge & side arms */}
-          <mesh position={[0, 0.016, 0.008]}>
-            <boxGeometry args={[0.048, 0.014, 0.018]} />
+          <mesh position={[0, 0.016, 0.004]}>
+            <boxGeometry args={[0.048, 0.014, 0.016]} />
             <meshStandardMaterial color="#67E8F9" roughness={0.25} metalness={0.7} />
           </mesh>
-          <mesh position={[-0.155, 0.012, -0.085]}>
-            <boxGeometry args={[0.014, 0.016, 0.17]} />
+          <mesh position={[-0.155, 0.012, -0.105]}>
+            <boxGeometry args={[0.014, 0.016, 0.21]} />
             <meshStandardMaterial color="#38BDF8" roughness={0.3} metalness={0.7} />
           </mesh>
-          <mesh position={[0.155, 0.012, -0.085]}>
-            <boxGeometry args={[0.014, 0.016, 0.17]} />
+          <mesh position={[0.155, 0.012, -0.105]}>
+            <boxGeometry args={[0.014, 0.016, 0.21]} />
             <meshStandardMaterial color="#38BDF8" roughness={0.3} metalness={0.7} />
           </mesh>
         </group>
@@ -483,17 +494,26 @@ export default function StylizedBot3D({
     }
 
     if (config.accessory === "round_glasses") {
+      // Positioned clear in front of eyeballs (z=0.242) with clean temple arms
       return (
-        <group position={[0, 0.014, 0.206]}>
-          {[-0.082, 0.082].map((gx) => (
+        <group position={[0, 0.014, 0.242]}>
+          {[-0.084, 0.084].map((gx) => (
             <mesh key={gx} position={[gx, 0, 0]}>
-              <torusGeometry args={[0.056, 0.007, 8, 22]} />
-              <meshStandardMaterial color="#451A03" roughness={0.35} metalness={0.5} />
+              <torusGeometry args={[0.06, 0.008, 10, 24]} />
+              <meshStandardMaterial color="#451A03" roughness={0.32} metalness={0.55} />
             </mesh>
           ))}
           <mesh position={[0, 0.012, 0]}>
             <boxGeometry args={[0.052, 0.01, 0.01]} />
-            <meshStandardMaterial color="#451A03" />
+            <meshStandardMaterial color="#451A03" roughness={0.32} metalness={0.55} />
+          </mesh>
+          <mesh position={[-0.146, 0.008, -0.1]}>
+            <boxGeometry args={[0.01, 0.012, 0.2]} />
+            <meshStandardMaterial color="#451A03" roughness={0.32} metalness={0.55} />
+          </mesh>
+          <mesh position={[0.146, 0.008, -0.1]}>
+            <boxGeometry args={[0.01, 0.012, 0.2]} />
+            <meshStandardMaterial color="#451A03" roughness={0.32} metalness={0.55} />
           </mesh>
         </group>
       );
@@ -501,12 +521,18 @@ export default function StylizedBot3D({
 
     if (config.accessory === "wire_glasses") {
       return (
-        <group position={[0, 0.014, 0.206]}>
-          {[-0.082, 0.082].map((gx) => (
-            <mesh key={gx} position={[gx, 0, 0]}>
-              <boxGeometry args={[0.11, 0.064, 0.008]} />
-              <meshStandardMaterial color="#CBD5E1" transparent opacity={0.28} roughness={0.12} metalness={0.85} />
-            </mesh>
+        <group position={[0, 0.014, 0.242]}>
+          {[-0.084, 0.084].map((gx) => (
+            <group key={gx} position={[gx, 0, 0]}>
+              <mesh>
+                <boxGeometry args={[0.114, 0.068, 0.008]} />
+                <meshStandardMaterial color="#CBD5E1" transparent opacity={0.22} roughness={0.1} metalness={0.85} />
+              </mesh>
+              <mesh position={[0, 0.034, 0]}>
+                <boxGeometry args={[0.118, 0.008, 0.012]} />
+                <meshStandardMaterial color="#E2E8F0" metalness={0.9} roughness={0.2} />
+              </mesh>
+            </group>
           ))}
           <mesh position={[0, 0.014, 0.005]}>
             <boxGeometry args={[0.054, 0.008, 0.008]} />
@@ -625,19 +651,19 @@ export default function StylizedBot3D({
             />
           </mesh>
 
-          {/* Outer Utility Jacket / Blazer / Cardigan side panels */}
+          {/* Outer Utility Jacket / Blazer / Cardigan side panels (rounded edges wrapping cleanly outside inner shirt) */}
           {(isUtility || isBlazer || isCardigan) && (
             <>
-              <mesh position={[-0.105, 0.01, 0.02]}>
-                <boxGeometry args={[0.18, 0.41, 0.34]} />
+              <mesh position={[-0.098, 0.005, 0.032]} scale={[0.98, 1, 1.32]}>
+                <capsuleGeometry args={[0.122, 0.21, 8, 14]} />
                 <meshStandardMaterial color={config.outfit_color} roughness={0.72} />
               </mesh>
-              <mesh position={[0.105, 0.01, 0.02]}>
-                <boxGeometry args={[0.18, 0.41, 0.34]} />
+              <mesh position={[0.098, 0.005, 0.032]} scale={[0.98, 1, 1.32]}>
+                <capsuleGeometry args={[0.122, 0.21, 8, 14]} />
                 <meshStandardMaterial color={config.outfit_color} roughness={0.72} />
               </mesh>
-              <mesh position={[0, 0.01, -0.095]}>
-                <boxGeometry args={[0.36, 0.41, 0.16]} />
+              <mesh position={[0, 0.008, -0.042]} scale={[1.18, 1, 0.88]}>
+                <cylinderGeometry args={[0.168, 0.182, 0.39, 18]} />
                 <meshStandardMaterial color={config.outfit_color} roughness={0.74} />
               </mesh>
             </>
@@ -646,12 +672,12 @@ export default function StylizedBot3D({
           {/* Reference signature orange/accent zipper piping + chest/waist utility pockets */}
           {isUtility && (
             <>
-              <mesh position={[-0.032, 0.01, 0.193]}>
-                <boxGeometry args={[0.016, 0.4, 0.012]} />
+              <mesh position={[-0.032, 0.01, 0.204]}>
+                <boxGeometry args={[0.016, 0.38, 0.012]} />
                 <meshStandardMaterial color={config.accent_color} emissive={config.accent_color} emissiveIntensity={0.22} />
               </mesh>
-              <mesh position={[0.032, 0.01, 0.193]}>
-                <boxGeometry args={[0.016, 0.4, 0.012]} />
+              <mesh position={[0.032, 0.01, 0.204]}>
+                <boxGeometry args={[0.016, 0.38, 0.012]} />
                 <meshStandardMaterial color={config.accent_color} emissive={config.accent_color} emissiveIntensity={0.22} />
               </mesh>
               {/* Shoulder piping */}
@@ -662,11 +688,11 @@ export default function StylizedBot3D({
               {/* 4 utility jacket pockets */}
               {[-0.125, 0.125].map((px) => (
                 <group key={px}>
-                  <mesh position={[px, 0.08, 0.194]}>
+                  <mesh position={[px, 0.08, 0.202]}>
                     <boxGeometry args={[0.09, 0.088, 0.022]} />
                     <meshStandardMaterial color="#252A33" roughness={0.8} />
                   </mesh>
-                  <mesh position={[px, -0.065, 0.194]}>
+                  <mesh position={[px, -0.065, 0.202]}>
                     <boxGeometry args={[0.092, 0.096, 0.024]} />
                     <meshStandardMaterial color="#252A33" roughness={0.8} />
                   </mesh>
@@ -718,13 +744,18 @@ export default function StylizedBot3D({
           )}
         </group>
 
-        {/* ── ARMS (Sleeves + Copper Cuffs for Tech Explorer + Hands) ── */}
+        {/* ── ARMS (Rounded Shoulders + Sleeves + Copper Cuffs for Tech Explorer + Hands) ── */}
         {([-1, 1] as const).map((side) => (
           <group
             key={side}
             ref={side === 1 ? leftArmRef : rightArmRef}
-            position={[side * 0.228, 1.045, 0]}
+            position={[side * 0.242, 1.045, 0]}
           >
+            {/* Rounded shoulder deltoid cap */}
+            <mesh position={[0, 0.0, 0]}>
+              <sphereGeometry args={[0.072, 14, 12]} />
+              <meshStandardMaterial color={config.outfit_color} roughness={0.76} />
+            </mesh>
             {/* Rolled jacket sleeve */}
             <mesh position={[0, -0.095, 0]}>
               <cylinderGeometry args={[0.064, 0.072, 0.21, 14]} />
@@ -804,19 +835,19 @@ export default function StylizedBot3D({
             <meshStandardMaterial color="#6D332B" roughness={0.62} />
           </mesh>
 
-          {/* Large glossy eyes + animated blinking eyelids */}
+          {/* Large glossy eyes + smooth hinge-pivoted blinking eyelids (zero floating seam!) */}
           {([-1, 1] as const).map((side) => (
             <group key={side} position={[side * 0.084, 0.014, 0.176]}>
               <mesh rotation={[0, -Math.PI / 2, 0]}>
-                <sphereGeometry args={[0.056, 18, 16]} />
+                <sphereGeometry args={[0.056, 20, 18]} />
                 <meshStandardMaterial map={eyeTex} roughness={0.1} metalness={0.05} />
               </mesh>
               <mesh
                 ref={side === 1 ? leftLidRef : rightLidRef}
-                position={[0, 0.026, 0.012]}
-                scale={[1.06, 0.07, 1.02]}
+                position={[0, 0, 0]}
+                rotation={[-Math.PI * 0.52, 0, 0]}
               >
-                <sphereGeometry args={[0.056, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+                <sphereGeometry args={[0.0585, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
                 <meshStandardMaterial color={config.skin_tone} roughness={0.56} />
               </mesh>
             </group>

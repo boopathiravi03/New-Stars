@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Html } from "@react-three/drei";
 import * as THREE from "three";
+import { getRoomSignTexture } from "./screenTextures";
 
 interface BuildingSpec {
   x: number;
@@ -650,6 +650,8 @@ function RealisticBuilding({ b, playerPosRef }: { b: BuildingSpec; playerPosRef?
  * streetlamps, NEWSTARS HQ portal, and richly colored architectural buildings.
  */
 export default function CampusEnvironment({ playerPosRef }: { playerPosRef?: PlayerPosRef }) {
+  const hqSignTex = useMemo(() => getRoomSignTexture("NEWSTARS HQ", "#38BDF8", true), []);
+
   return (
     <group>
       {/* ── Outer City Ring Roads (Yellow center dashes on boulevards) ── */}
@@ -711,21 +713,17 @@ export default function CampusEnvironment({ playerPosRef }: { playerPosRef?: Pla
           <boxGeometry args={[7.0, 0.08, 0.14]} />
           <meshBasicMaterial color="#38BDF8" />
         </mesh>
-        <Html center position={[0, 4.42, 0.36]} zIndexRange={[0, 0]} style={{ pointerEvents: "none" }}>
-          <div
-            style={{
-              fontSize: "9px",
-              fontWeight: 900,
-              letterSpacing: "0.24em",
-              textTransform: "uppercase",
-              color: "#FFFFFF",
-              textShadow: "0 0 12px #38BDF8",
-              whiteSpace: "nowrap",
-            }}
-          >
-            NEWSTARS HQ
-          </div>
-        </Html>
+        <mesh position={[0, 4.35, 0.34]}>
+          <planeGeometry args={[5.2, 0.56]} />
+          <meshStandardMaterial
+            map={hqSignTex}
+            emissive="#FFFFFF"
+            emissiveMap={hqSignTex}
+            emissiveIntensity={0.9}
+            roughness={0.22}
+            metalness={0.08}
+          />
+        </mesh>
       </group>
 
       {/* Corner Glass Pillars */}

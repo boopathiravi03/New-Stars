@@ -83,7 +83,7 @@ export const OFFICE_ROOMS: RoomSpec[] = [
     accent: "#C084FC",
     wallColor: "#6B458B",
     floorColor: "#322444",
-    purpose: "Meet with AI leadership to answer key discovery questions and watch live presentations.",
+    purpose: "Meet with AI leadership around the table to answer discovery questions.",
     hasHoloBoard: true,
     isConference: true,
   },
@@ -204,7 +204,8 @@ export const WALL_COLLIDERS: WallAABB[] = OFFICE_ROOMS.flatMap((r) => {
 });
 
 function hitsAnyWall(x: number, z: number, radius: number): boolean {
-  for (const w of WALL_COLLIDERS) {
+  const obstacles = [...WALL_COLLIDERS, ...PRES_BENCH_COLLIDERS];
+  for (const w of obstacles) {
     const nearX = Math.max(w.minX, Math.min(x, w.maxX));
     const nearZ = Math.max(w.minZ, Math.min(z, w.maxZ));
     const dx = x - nearX;
@@ -294,13 +295,20 @@ const CONF_SEATS: SeatSpec[] = [0, 1, 2, 3, 4, 5].map((i) => {
 
 const PRES_CENTER: [number, number, number] = [-11, 0, 22];
 const PRES_SEATS: SeatSpec[] = [
-  { id: "pres-seat-0", roomKey: "presentation", label: "Front Row Left",   pos: [PRES_CENTER[0] - 2.2, 0, PRES_CENTER[2] + 1.2], yaw: Math.PI },
-  { id: "pres-seat-1", roomKey: "presentation", label: "Front Row Right",  pos: [PRES_CENTER[0] + 2.2, 0, PRES_CENTER[2] + 1.2], yaw: Math.PI },
-  { id: "pres-seat-2", roomKey: "presentation", label: "Second Row Left",  pos: [PRES_CENTER[0] - 2.2, 0, PRES_CENTER[2] + 2.6], yaw: Math.PI },
-  { id: "pres-seat-3", roomKey: "presentation", label: "Second Row Right", pos: [PRES_CENTER[0] + 2.2, 0, PRES_CENTER[2] + 2.6], yaw: Math.PI },
+  { id: "pres-seat-0", roomKey: "presentation", label: "Front Row Left",   pos: [PRES_CENTER[0] - 2.2, 0, PRES_CENTER[2] + 1.05], yaw: Math.PI },
+  { id: "pres-seat-1", roomKey: "presentation", label: "Front Row Right",  pos: [PRES_CENTER[0] + 2.2, 0, PRES_CENTER[2] + 1.05], yaw: Math.PI },
+  { id: "pres-seat-2", roomKey: "presentation", label: "Second Row Left",  pos: [PRES_CENTER[0] - 2.2, 0, PRES_CENTER[2] + 2.65], yaw: Math.PI },
+  { id: "pres-seat-3", roomKey: "presentation", label: "Second Row Right", pos: [PRES_CENTER[0] + 2.2, 0, PRES_CENTER[2] + 2.65], yaw: Math.PI },
 ];
 
 export const SEAT_DEFS: SeatSpec[] = [...CONF_SEATS, ...PRES_SEATS];
+
+const PRES_BENCH_COLLIDERS: WallAABB[] = PRES_SEATS.map((s) => ({
+  minX: s.pos[0] - 1.12,
+  maxX: s.pos[0] + 1.12,
+  minZ: s.pos[2] - 0.3,
+  maxZ: s.pos[2] + 0.32,
+}));
 
 export const STATE_COLORS: Record<string, string> = {
   IDLE: "#94A3B8",
