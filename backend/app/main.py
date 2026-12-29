@@ -17,7 +17,10 @@ from fastapi import (
     status,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 import json
 from sqlalchemy.orm import Session
 from .agents_catalog import ROOMS
@@ -215,8 +218,30 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="NEWSTARS Autonomous AI Company API", version="1.0.0", lifespan=lifespan)
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        first = fwd.split(",")[0].strip()
+        if first:
+            return first
+    return request.client.host if request.client else "unknown"
 
+
+limiter = Limiter(key_func=_client_ip, default_limits=[])
+
+app = FastAPI(title="NEWSTARS Autonomous AI Company API", version="1.0.0", lifespan=lifespan)
+app.state.limiter = limiter
+
+
+@app.exception_handler(RateLimitExceeded)
+async def _rate_limit_handler(_: Request, __: RateLimitExceeded):
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "Too many requests — please wait a moment and try again."},
+    )
+
+
+app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -484,7 +509,8 @@ def health():
 
 # ── AUTH ────────────────────────────────────────────────────────────────────
 @app.post("/api/auth/register", response_model=AuthResponse)
-def register(body: RegisterRequest, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def register(request: Request, body: RegisterRequest, db: Session = Depends(get_db)):
     email = body.email.lower().strip()
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=400, detail="Email is already registered")
@@ -497,7 +523,8 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @app.post("/api/auth/login", response_model=AuthResponse)
-def login(body: LoginRequest, db: Session = Depends(get_db)):
+@limiter.limit("20/minute")
+def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
     email = body.email.lower().strip()
     user = db.query(User).filter(User.email == email).first()
     if not user or not verify_password(body.password, user.password_hash):
@@ -978,13 +1005,12 @@ async def execute_agent_gate_action(
     return {"snapshot": _project_snapshot(db, project), "gate": gate, "message": note_msg}
 
 
-@app.post("/api/projects/{project_id}/agents/{agent_key}/chat")
-async def chat_with_agent(
+async def _chat_with_agent_impl(
     project_id: str,
     agent_key: str,
     body: AgentChatRequest,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    user: User,
+    db: Session,
 ):
     project = get_owned_project(project_id, user, db)
     agent = db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key == agent_key).first()
@@ -1153,8 +1179,23 @@ async def chat_with_agent(
     }
 
 
+@app.post("/api/projects/{project_id}/agents/{agent_key}/chat")
+@limiter.limit("30/minute")
+async def chat_with_agent(
+    request: Request,
+    project_id: str,
+    agent_key: str,
+    body: AgentChatRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return await _chat_with_agent_impl(project_id, agent_key, body, user, db)
+
+
 @app.post("/api/projects/{project_id}/agents/{agent_key}/chat/stream")
+@limiter.limit("30/minute")
 async def stream_chat_with_agent(
+    request: Request,
     project_id: str,
     agent_key: str,
     body: AgentChatRequest,
@@ -1162,7 +1203,7 @@ async def stream_chat_with_agent(
     db: Session = Depends(get_db),
 ):
     """SSE streaming endpoint for responsive token-by-token bot chat replies."""
-    result = await chat_with_agent(project_id, agent_key, body, user, db)
+    result = await _chat_with_agent_impl(project_id, agent_key, body, user, db)
     reply_text = result["reply"]["content"]
 
     async def event_gen():

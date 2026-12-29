@@ -13,7 +13,9 @@ Your backend is already built for **PostgreSQL** with zero code rewrites needed:
 - `backend/app/models.py` uses relational SQLAlchemy 2.0 models (auto-created by `init_db()` on startup).
 - `backend/app/database.py` enables `pool_pre_ping=True` automatically for non-SQLite URLs.
 - `backend/app/config.py` already normalizes `postgres://...` → `postgresql://...` for SQLAlchemy 2.0.
-- `backend/requirements.txt` already includes the placeholder line `# psycopg2-binary>=2.9.9`.
+- `backend/requirements.txt` includes `psycopg[binary]>=3.2.0` (Psycopg 3, SQLAlchemy 2.1's default driver).
+- `backend/app/config.py` normalizes `postgres://` and `postgresql://` → `postgresql+psycopg://` and strips `channel_binding=require` (unsupported through Neon's `-pooler` PgBouncer).
+- `backend/app/database.py` passes `prepare_threshold=None` for Psycopg 3 to avoid PgBouncer prepared-statement conflicts.
 - `backend/docker-compose.yml` already targets PostgreSQL 16.
 
 ---
@@ -38,14 +40,14 @@ Your backend is already built for **PostgreSQL** with zero code rewrites needed:
 3. Name your database (e.g., `newstars-db`) and connect it to **`new-stars`** for **Production and Preview**.
 4. Confirm Vercel added the environment variable **`DATABASE_URL`** (prefer the **pooled** connection string ending with `?sslmode=require`).
 5. **Enable the PostgreSQL driver:**
-   - Open `backend/requirements.txt` and uncomment:
+   - Confirm `backend/requirements.txt` contains:
      ```txt
-     psycopg2-binary>=2.9.9
+     psycopg[binary]>=3.2.0
      ```
    - Commit and push to `master`:
      ```powershell
      git add backend/requirements.txt
-     git commit -m "Enable psycopg2-binary for PostgreSQL on Vercel"
+     git commit -m "Enable psycopg 3 for PostgreSQL on Vercel"
      git push origin master
      ```
 6. Wait ~1–2 minutes for Vercel to auto-redeploy.
@@ -61,7 +63,7 @@ Your backend is already built for **PostgreSQL** with zero code rewrites needed:
    - **Key:** `DATABASE_URL`
    - **Value:** *(paste the pooler URI with your password and `?sslmode=require`, on a single line with no trailing newline)*
    - **Environments:** Production and Preview
-5. Uncomment `psycopg2-binary>=2.9.9` in `backend/requirements.txt`, commit, and push to `master`.
+5. Confirm `psycopg[binary]>=3.2.0` is enabled in `backend/requirements.txt`, commit, and push to `master`.
 
 *(Later, Supabase Storage can also replace `/tmp/newstars/uploads` and `/tmp/newstars/artifacts` so PDFs and generated ZIP downloads persist permanently.)*
 
@@ -88,6 +90,6 @@ Your backend is already built for **PostgreSQL** with zero code rewrites needed:
 ---
 
 ## 8. Troubleshooting
-- **`ModuleNotFoundError: No module named 'psycopg2'`:** Make sure `psycopg2-binary>=2.9.9` is uncommented in `backend/requirements.txt` and pushed to `master`.
+- **`ModuleNotFoundError: No module named 'psycopg'`:** Make sure `psycopg[binary]>=3.2.0` is enabled in `backend/requirements.txt` and pushed to `master`.
 - **SSL / connection error:** Ensure the `DATABASE_URL` ends with `?sslmode=require` and has no trailing spaces or newline (`↵`) characters in Vercel Environment Variables.
 - **Still shows `"database": "sqlite"`:** Confirm the env var is named exactly **`DATABASE_URL`** and enabled for **Production**, then trigger a redeploy in Vercel.

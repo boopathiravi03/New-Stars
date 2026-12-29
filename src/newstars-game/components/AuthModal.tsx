@@ -109,8 +109,8 @@ export default function AuthModal({ backendOnline, providerLabel, onAuthenticate
         </h1>
 
         <p style={{ fontSize: "0.86rem", lineHeight: 1.6, color: "#A1A1AA", marginBottom: "1.5rem" }}>
-          Explore a 10-room 3D virtual office, meet 12 specialized AI employees, attend meetings, approve decisions,
-          and receive verified downloadable software artifacts.
+          Explore a 10-room 3D virtual office, meet 13 specialized AI employees (including Siva &amp; Sarika in the CEO Cabin),
+          attend meetings, approve decisions, and receive verified downloadable software artifacts.
         </p>
 
         {backendOnline === false && (
@@ -126,10 +126,17 @@ export default function AuthModal({ backendOnline, providerLabel, onAuthenticate
               color: "#FCD34D",
             }}
           >
-            Start the FastAPI backend first:
-            <code style={{ display: "block", marginTop: "0.35rem", color: "#FFFFFF" }}>
-              cd backend && python -m uvicorn app.main:app --port 8000
-            </code>
+            {typeof window !== "undefined" &&
+            (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") ? (
+              <>
+                Start the FastAPI backend first:
+                <code style={{ display: "block", marginTop: "0.35rem", color: "#FFFFFF" }}>
+                  cd backend && python -m uvicorn app.main:app --port 8000
+                </code>
+              </>
+            ) : (
+              "The API server is waking up or temporarily unreachable. Please wait a few seconds and refresh this page."
+            )}
           </div>
         )}
 
