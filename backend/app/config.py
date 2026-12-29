@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import secrets
 import tempfile
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -51,7 +52,13 @@ class Settings(BaseSettings):
         url = self.database_url.strip()
         if url:
             if url.startswith("postgres://"):
-                return url.replace("postgres://", "postgresql://", 1)
+                url = url.replace("postgres://", "postgresql://", 1)
+            # Neon pooled URLs (-pooler / PgBouncer) include channel_binding=require,
+            # which can fail with psycopg2-binary/libpq; strip it while keeping sslmode.
+            if "channel_binding=" in url:
+                parts = urlsplit(url)
+                params = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "channel_binding"]
+                url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
             return url
         return f"sqlite:///{self.sqlite_path.as_posix()}"
 
