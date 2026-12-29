@@ -263,6 +263,93 @@ export const gameApi = {
     if (!finalPayload) throw new Error("Stream ended without completion payload");
     return finalPayload;
   },
+
+  getTelemetry: (projectId: string) =>
+    req<{
+      project_id: string;
+      runtime: {
+        totals: { calls: number; failures: number; est_input_tokens: number; est_output_tokens: number };
+        by_agent: {
+          agent_key: string;
+          calls: number;
+          failures: number;
+          avg_latency_ms: number;
+          est_input_tokens: number;
+          est_output_tokens: number;
+          providers: Record<string, number>;
+        }[];
+        recent: {
+          agent_key: string;
+          provider: string;
+          latency_ms: number;
+          est_input_tokens: number;
+          est_output_tokens: number;
+          ok: boolean;
+          ts: number;
+        }[];
+      };
+      llm_routing: Record<string, unknown>;
+      db_log_counts_by_agent: Record<string, number>;
+      reflections: string[];
+      top_memories: { source: string; text: string; score: number; created_at: string }[];
+      storage: { mode: string; durable: boolean; detail: string };
+      realtime: { mode: string; detail: string };
+    }>(`/api/projects/${projectId}/telemetry`),
+
+  runStandup: (projectId: string, topic: string) =>
+    req<{
+      meeting_id: string;
+      topic: string;
+      provider: string;
+      summary: string;
+      action_items: string[];
+      turns: { agent_key: string; speaker: string; role: string; statement: string }[];
+    }>(`/api/projects/${projectId}/standup`, {
+      method: "POST",
+      body: JSON.stringify({ topic }),
+    }),
+
+  askPresentationQuery: (
+    projectId: string,
+    payload: { question: string; slide_title?: string; speaker_key?: string; meeting_id?: string }
+  ) =>
+    req<{
+      agent_key: string;
+      speaker: string;
+      role: string;
+      answer: string;
+      provider: string;
+    }>(`/api/projects/${projectId}/presentation/ask`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getWorkspacePreview: (projectId: string) =>
+    req<{
+      project_id: string;
+      source_kind: string;
+      preview_html: string;
+      files: { path: string; size_bytes: number; content: string }[];
+      storage: { mode: string; durable: boolean; detail: string };
+    }>(`/api/projects/${projectId}/workspace/preview`),
+
+  exportToGithub: (
+    projectId: string,
+    payload: { repo_owner: string; repo_name: string; branch: string; github_token?: string }
+  ) =>
+    req<{
+      pushed: boolean;
+      mode: string;
+      repo: string;
+      branch: string;
+      branch_url?: string;
+      file_count: number;
+      files: string[];
+      message: string;
+    }>(`/api/projects/${projectId}/export/github`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export function openProjectSocket(

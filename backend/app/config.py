@@ -26,6 +26,9 @@ class Settings(BaseSettings):
 
     database_url: str = ""
     redis_url: str = ""
+    blob_read_write_token: str = ""
+    s3_endpoint_url: str = ""
+    s3_bucket: str = ""
 
     gemini_api_key: str = ""
     gemini_fast_model: str = "gemini-2.0-flash"

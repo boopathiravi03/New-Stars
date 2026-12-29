@@ -322,3 +322,18 @@ class ProjectEvent(Base):
     message: Mapped[str] = mapped_column(Text, default="")
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ContactInquiry(Base):
+    __tablename__ = "contact_inquiries"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uid)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    company: Mapped[str] = mapped_column(String(160), default="")
+    project_type: Mapped[str] = mapped_column(String(80), default="")
+    budget: Mapped[str] = mapped_column(String(64), default="")
+    timeline: Mapped[str] = mapped_column(String(64), default="")
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="NEW")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

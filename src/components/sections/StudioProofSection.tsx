@@ -1,6 +1,6 @@
-import { Quote } from "lucide-react";
+import { ArrowRight, Quote, Sparkles } from "lucide-react";
+import { Link } from "../../router";
 import RevealBlock from "../ui/RevealBlock";
-import ImagePlaceholder from "../ui/ImagePlaceholder";
 
 const METRICS = [
   { value: "3", label: "Flagship Platforms", detail: "Agritech, Healthtech & AI" },
@@ -33,11 +33,11 @@ const TESTIMONIALS = [
   },
 ];
 
-const PARTNER_SLOTS = [
-  { id: "partner-1", label: "Partner / Award 1", filename: "partner-1.webp" },
-  { id: "partner-2", label: "Partner / Award 2", filename: "partner-2.webp" },
-  { id: "partner-3", label: "Partner / Award 3", filename: "partner-3.webp" },
-  { id: "partner-4", label: "Partner / Award 4", filename: "partner-4.webp" },
+const CORE_STACK = [
+  { label: "React · TypeScript", sub: "Frontend & 3D WebGL" },
+  { label: "FastAPI · Python", sub: "APIs & AI Orchestration" },
+  { label: "PostgreSQL · Neon", sub: "Durable Cloud Data" },
+  { label: "Groq · OpenAI · Gemini", sub: "Multi-Provider LLM Core" },
 ];
 
 export default function StudioProofSection() {
@@ -157,7 +157,7 @@ export default function StudioProofSection() {
               their product — no layers, no handoff confusion, 100% source-code ownership.
             </p>
 
-            {/* Partner / Award Badge Placeholders */}
+            {/* Core Production Stack Badges */}
             <div
               className="ns-partner-grid"
               style={{
@@ -167,28 +167,115 @@ export default function StudioProofSection() {
                 maxWidth: "460px",
               }}
             >
-              {PARTNER_SLOTS.map((slot) => (
-                <ImagePlaceholder
-                  key={slot.id}
-                  id={slot.id}
-                  label={slot.label}
-                  recommendedSize="360 × 120 px (SVG/WebP)"
-                  aspectRatio="3 / 1"
-                  filename={slot.filename}
-                  compact
-                />
+              {CORE_STACK.map((item) => (
+                <div
+                  key={item.label}
+                  style={{
+                    padding: "0.85rem 1rem",
+                    background: "#F6EFE2",
+                    border: "1px solid #DECDB0",
+                    borderRadius: "4px",
+                  }}
+                >
+                  <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "#1F3123", letterSpacing: "0.02em" }}>
+                    {item.label}
+                  </div>
+                  <div style={{ fontSize: "0.68rem", color: "#6B7465", marginTop: "0.2rem" }}>
+                    {item.sub}
+                  </div>
+                </div>
               ))}
             </div>
           </div>
 
           <RevealBlock mode="fade" delay={0.1}>
-            <ImagePlaceholder
-              id="studio-team"
-              label="Studio / Founders Photo"
-              recommendedSize="1600 × 900 px · 16:9 WebP"
-              aspectRatio="16 / 9"
-              filename="studio-team.webp"
-            />
+            <Link
+              to="/game"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+                aspectRatio: "16 / 9",
+                padding: "clamp(1.5rem, 3vw, 2.25rem)",
+                borderRadius: "6px",
+                background:
+                  "radial-gradient(ellipse 75% 70% at 80% 25%, rgba(190, 108, 17, 0.24) 0%, #1F3123 62%, #131F16 100%)",
+                border: "1px solid rgba(190, 108, 17, 0.45)",
+                textDecoration: "none",
+                color: "#FBF7EF",
+                position: "relative",
+                overflow: "hidden",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.4rem",
+                    fontSize: "0.6rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.18em",
+                    textTransform: "uppercase",
+                    color: "#FCD34D",
+                  }}
+                >
+                  <Sparkles size={13} />
+                  Live Interactive Office
+                </span>
+                <span
+                  style={{
+                    fontSize: "0.58rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.14em",
+                    textTransform: "uppercase",
+                    padding: "0.25rem 0.6rem",
+                    borderRadius: "999px",
+                    background: "rgba(16, 185, 129, 0.18)",
+                    color: "#6EE7B7",
+                    border: "1px solid rgba(110, 231, 183, 0.35)",
+                  }}
+                >
+                  13 AI Specialists
+                </span>
+              </div>
+
+              <div>
+                <h3
+                  style={{
+                    fontSize: "clamp(1.35rem, 2.6vw, 2rem)",
+                    fontWeight: 900,
+                    lineHeight: 1.05,
+                    letterSpacing: "-0.025em",
+                    marginBottom: "0.55rem",
+                    color: "#FBF7EF",
+                  }}
+                >
+                  Walk Inside Our 3D AI Software Studio.
+                </h3>
+                <p style={{ fontSize: "0.84rem", color: "#D6DEC9", lineHeight: 1.55, maxWidth: "460px", marginBottom: "1rem" }}>
+                  Meet Siva &amp; Sarika in the CEO Cabin, call Conference standups, preview generated prototypes live, and export to GitHub.
+                </p>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.45rem",
+                    fontSize: "0.66rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.16em",
+                    textTransform: "uppercase",
+                    color: "#FBF7EF",
+                    padding: "0.6rem 1.1rem",
+                    background: "#BE6C11",
+                    borderRadius: "2px",
+                  }}
+                >
+                  <span>Launch 3D Studio</span>
+                  <ArrowRight size={13} />
+                </span>
+              </div>
+            </Link>
           </RevealBlock>
         </div>
 

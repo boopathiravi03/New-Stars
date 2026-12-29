@@ -40,6 +40,7 @@ from .models import (
     AgentExecutionLog,
     AgentTask,
     BuildExecution,
+    ContactInquiry,
     DeploymentRecord,
     Feedback,
     GeneratedArtifact,
@@ -72,13 +73,18 @@ from .schemas import (
 from .services import orchestrator
 from .services.blackboard import format_blackboard_context, get_agent_blackboard_slice, get_blackboard_packets
 from .services.llm_provider import llm_provider
+from .services.memory import build_memory_context, build_reflections, retrieve_memories
 from .services.metrics import compute_flow_and_dora_metrics
+from .services.storage import get_realtime_status, get_storage_status, read_safe_text
+from .services.telemetry import telemetry
 from .services.team_engine import (
     assemble_team_realtime,
     classify_project_topology,
     execute_bot_realtime_action,
     run_realtime_sdlc_script,
 )
+import base64
+import httpx
 from .bot_scripts import BOT_SCRIPTS, get_bot_script
 from .bot_scripts.relay_chain import (
     RELAY_STEPS,
@@ -111,6 +117,34 @@ class AgentAppearanceRequest(BaseModel):
     height_scale: float = Field(default=1.0, ge=0.82, le=1.18)
     width_scale: float = Field(default=1.0, ge=0.85, le=1.18)
     glb_url: str = Field(default="", max_length=500)
+
+
+class StandupRequest(BaseModel):
+    topic: str = Field(default="Align MVP scope, architecture, and next milestone", max_length=400)
+
+
+class GitHubExportRequest(BaseModel):
+    repo_owner: str = Field(min_length=1, max_length=80)
+    repo_name: str = Field(min_length=1, max_length=120)
+    branch: str = Field(default="newstars-export", max_length=80)
+    github_token: str = Field(default="", max_length=300)
+
+
+class PresentationAskRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=1000)
+    slide_title: str = Field(default="", max_length=200)
+    speaker_key: str = Field(default="ceo", max_length=48)
+    meeting_id: str = Field(default="", max_length=64)
+
+
+class ContactInquiryRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=5, max_length=255)
+    company: str = Field(default="", max_length=160)
+    project_type: str = Field(default="", max_length=80)
+    budget: str = Field(default="", max_length=64)
+    timeline: str = Field(default="", max_length=64)
+    message: str = Field(min_length=15, max_length=4000)
 
 
 def _load_gate_inputs(db: Session, project: Project) -> dict:
@@ -496,6 +530,36 @@ def _project_snapshot(db: Session, project: Project) -> dict:
     }
 
 
+@app.post("/api/contact", status_code=201)
+@limiter.limit("6/minute")
+def submit_contact_inquiry(
+    request: Request,
+    body: ContactInquiryRequest,
+    db: Session = Depends(get_db),
+):
+    """Persists public /contact project briefs in PostgreSQL/SQLite."""
+    email = body.email.strip().lower()
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    record = ContactInquiry(
+        name=body.name.strip(),
+        email=email,
+        company=body.company.strip(),
+        project_type=body.project_type.strip(),
+        budget=body.budget.strip(),
+        timeline=body.timeline.strip(),
+        message=body.message.strip(),
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return {
+        "id": record.id,
+        "status": "received",
+        "message": "Your project brief has been saved — our team will reply within 24 hours.",
+    }
+
+
 # ── HEALTH ──────────────────────────────────────────────────────────────────
 @app.get("/api/health")
 def health():
@@ -504,6 +568,8 @@ def health():
         "service": "NEWSTARS Autonomous AI Company",
         "database": "postgresql" if settings.resolved_database_url.startswith("postgres") else "sqlite",
         "llm_provider": settings.active_llm_provider,
+        "storage": get_storage_status(),
+        "realtime": get_realtime_status(),
     }
 
 
@@ -1077,6 +1143,8 @@ async def _chat_with_agent_impl(
         project.name, project.idea_text or project.tagline or "", project.target_platforms or ["web"]
     )
     bb_ctx = format_blackboard_context(get_agent_blackboard_slice(project, agent_key))
+    memory_ctx = build_memory_context(db, project.id, agent_key, user_msg)
+    enriched_ctx = f"{bb_ctx}\n\n{memory_ctx}" if bb_ctx else memory_ctx
     world_ctx = build_agent_world_context(
         agent=agent,
         all_agents=all_agents,
@@ -1088,7 +1156,7 @@ async def _chat_with_agent_impl(
         artifacts_count=artifacts_count,
         prototype_version=proto.active_version if proto else 0,
         research_summary=research_doc.summary if research_doc else "",
-        blackboard_summary=bb_ctx,
+        blackboard_summary=enriched_ctx,
     )
 
     gate = evaluate_bot_gate(agent_key, **_load_gate_inputs(db, project))
@@ -1217,6 +1285,406 @@ async def stream_chat_with_agent(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# ── TELEMETRY, MEMORY, STANDUP, PREVIEW & GITHUB EXPORT (v2.0) ─────────────
+@app.get("/api/projects/{project_id}/telemetry")
+def get_project_telemetry(
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    db_chat_counts = {}
+    for row in db.query(AgentExecutionLog).filter(AgentExecutionLog.project_id == project.id).all():
+        db_chat_counts[row.agent_key] = db_chat_counts.get(row.agent_key, 0) + 1
+    return {
+        "project_id": project.id,
+        "runtime": telemetry.snapshot(),
+        "llm_routing": llm_provider.routing_telemetry(),
+        "db_log_counts_by_agent": db_chat_counts,
+        "reflections": build_reflections(db, project.id),
+        "top_memories": retrieve_memories(db, project.id, "ceo", project.idea_text or project.name, limit=5),
+        "storage": get_storage_status(),
+        "realtime": get_realtime_status(),
+    }
+
+
+@app.post("/api/projects/{project_id}/standup")
+@limiter.limit("12/minute")
+async def run_conference_standup(
+    request: Request,
+    project_id: str,
+    body: StandupRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Runs a structured multi-agent Conference Room standup across 5 core leads."""
+    project = get_owned_project(project_id, user, db)
+    topic = body.topic.strip() or "Align MVP scope, architecture, and next milestone"
+    participants = ["ceo", "cofounder", "ba", "architect", "designer"]
+    agents = {
+        a.agent_key: a
+        for a in db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key.in_(participants)).all()
+    }
+
+    reflections = build_reflections(db, project.id)
+    summary_hint = "; ".join(reflections[:2])
+
+    def fallback_turns() -> dict:
+        idea = (project.idea_text or project.tagline or project.name)[:140]
+        return {
+            "summary": f"Core leads aligned on {project.name} around: {topic}.",
+            "action_items": [
+                "Finalize v1 requirements & user stories with Sakthi.",
+                "Lock API contract and DB schema with Boopathi & Prajith.",
+                "Validate interactive theme prototype with Samiksha.",
+            ],
+            "turns": [
+                {"agent_key": "ceo", "statement": f"Team, our focus for {project.name} is '{topic}'. Keep scope tight so we ship a working v1 fast."},
+                {"agent_key": "cofounder", "statement": f"Agreed — let's measure v1 success by real user value around {idea}."},
+                {"agent_key": "ba", "statement": "I'll capture every must-have story and keep nice-to-haves cleanly parked for v2."},
+                {"agent_key": "architect", "statement": "Backend stays modular (FastAPI + PostgreSQL + clear OpenAPI contract) with automated QA gates."},
+                {"agent_key": "designer", "statement": "I'll make the first prototype interactive and responsive so the founder can review flows visually."},
+            ],
+        }
+
+    parsed, provider_used = await llm_provider.complete_json(
+        system_prompt=(
+            "You orchestrate a crisp, realistic 5-person software studio standup meeting.\n"
+            "Participants: ceo (Siva), cofounder (Sarika), ba (Sakthi), architect (Boopathi), designer (Samiksha).\n"
+            "Respond ONLY with JSON: {\"summary\": str, \"action_items\": [str, str, str], "
+            "\"turns\": [{\"agent_key\": str, \"statement\": str}, ...]} — exactly 5 short, distinct, practical turns."
+        ),
+        user_prompt=(
+            f"Project: {project.name} | Stage: {project.current_stage} | v{project.current_version}\n"
+            f"Idea: {(project.idea_text or project.tagline or '')[:320]}\n"
+            f"Reflections: {summary_hint}\n"
+            f"Standup Topic: {topic}"
+        ),
+        fallback_factory=fallback_turns,
+        tier="fast",
+        agent_key="ceo",
+    )
+
+    turns_raw = parsed.get("turns") if isinstance(parsed.get("turns"), list) else fallback_turns()["turns"]
+    meeting = Meeting(
+        project_id=project.id,
+        meeting_type="STANDUP",
+        title=f"Standup: {topic[:120]}",
+        room_key="conference",
+        status="COMPLETED",
+        questions=[],
+        summary=str(parsed.get("summary") or f"Standup aligned on {topic}")[:400],
+        action_items=[str(x)[:200] for x in (parsed.get("action_items") or [])[:5]],
+    )
+    db.add(meeting)
+    db.commit()
+    db.refresh(meeting)
+
+    saved_turns = []
+    for item in turns_raw[:6]:
+        ak = str(item.get("agent_key") or "ceo")
+        ag = agents.get(ak)
+        speaker = ag.name if ag else ak.upper()
+        role = ag.role_title if ag else "Lead"
+        statement = str(item.get("statement") or "").strip()
+        if not statement:
+            continue
+        db.add(
+            MeetingTranscript(
+                meeting_id=meeting.id,
+                speaker=speaker,
+                speaker_role=role,
+                content=statement,
+            )
+        )
+        saved_turns.append({"agent_key": ak, "speaker": speaker, "role": role, "statement": statement})
+    db.commit()
+
+    await emit_event(
+        db,
+        project.id,
+        "handoff.executed",
+        f"Conference standup completed ({len(saved_turns)} leads).",
+        agent_key="ceo",
+        stage=project.current_stage,
+        payload={"lead": "ceo", "reviewer": "architect", "standup_id": meeting.id},
+    )
+    return {
+        "meeting_id": meeting.id,
+        "topic": topic,
+        "provider": provider_used,
+        "summary": meeting.summary,
+        "action_items": meeting.action_items,
+        "turns": saved_turns,
+    }
+
+
+@app.get("/api/projects/{project_id}/workspace/preview")
+def get_workspace_preview(
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Returns sandboxable live HTML preview plus generated workspace file snippets."""
+    project = get_owned_project(project_id, user, db)
+    workspace = settings.workspaces_dir / project.id
+    files = []
+    preview_html = ""
+    source_kind = "none"
+
+    if workspace.exists():
+        for fp in sorted(workspace.rglob("*")):
+            if fp.is_file() and ".git" not in fp.parts:
+                rel = fp.relative_to(workspace).as_posix()
+                content = read_safe_text(fp, max_bytes=24_000)
+                files.append({"path": rel, "size_bytes": fp.stat().st_size, "content": content})
+                if rel == "frontend/index.html" and content:
+                    preview_html = content
+                    source_kind = "workspace"
+
+    if not preview_html:
+        proto_ver = (
+            db.query(PrototypeVersion)
+            .filter(PrototypeVersion.project_id == project.id)
+            .order_by(PrototypeVersion.version_number.desc())
+            .first()
+        )
+        if proto_ver and proto_ver.html_content:
+            preview_html = proto_ver.html_content
+            source_kind = f"prototype-v{proto_ver.version_number}"
+
+    return {
+        "project_id": project.id,
+        "source_kind": source_kind,
+        "preview_html": preview_html,
+        "files": files[:40],
+        "storage": get_storage_status(),
+    }
+
+
+@app.post("/api/projects/{project_id}/export/github")
+@limiter.limit("6/minute")
+async def export_workspace_to_github(
+    request: Request,
+    project_id: str,
+    body: GitHubExportRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Exports generated workspace files to a founder's GitHub repo branch via REST API.
+    The provided github_token is used strictly for this single request and NEVER persisted."""
+    project = get_owned_project(project_id, user, db)
+    owner = re.sub(r"[^A-Za-z0-9._-]", "", body.repo_owner.strip())
+    repo = re.sub(r"[^A-Za-z0-9._-]", "", body.repo_name.strip())
+    branch = re.sub(r"[^A-Za-z0-9._/-]", "", body.branch.strip()) or "newstars-export"
+    if not owner or not repo:
+        raise HTTPException(status_code=400, detail="Valid repo_owner and repo_name are required.")
+
+    workspace = settings.workspaces_dir / project.id
+    export_files: list[tuple[str, bytes]] = []
+    if workspace.exists():
+        for fp in sorted(workspace.rglob("*")):
+            if fp.is_file() and ".git" not in fp.parts:
+                rel = fp.relative_to(workspace).as_posix()
+                export_files.append((rel, fp.read_bytes()))
+    if not export_files:
+        readme = f"# {project.name}\n\n{project.idea_text or project.tagline or 'Generated by NEWSTARS AI Studio.'}\n"
+        export_files.append(("README.md", readme.encode("utf-8")))
+
+    token = body.github_token.strip()
+    if not token:
+        return {
+            "pushed": False,
+            "mode": "manifest-only",
+            "repo": f"{owner}/{repo}",
+            "branch": branch,
+            "file_count": len(export_files),
+            "files": [p for p, _ in export_files[:40]],
+            "message": "No GitHub token supplied — preview manifest returned. Provide a fine-grained repo token (contents:write) to push directly.",
+        }
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    base = f"https://api.github.com/repos/{owner}/{repo}"
+    pushed_paths: list[str] = []
+    async with httpx.AsyncClient(timeout=25.0) as client:
+        repo_res = await client.get(base, headers=headers)
+        if repo_res.status_code != 200:
+            raise HTTPException(status_code=400, detail=f"GitHub repository check failed (HTTP {repo_res.status_code}). Verify repo name and token contents:write scope.")
+        default_branch = repo_res.json().get("default_branch") or "main"
+
+        # Ensure target branch exists (create from default_branch SHA if missing)
+        ref_res = await client.get(f"{base}/git/ref/heads/{branch}", headers=headers)
+        if ref_res.status_code == 404:
+            base_ref = await client.get(f"{base}/git/ref/heads/{default_branch}", headers=headers)
+            if base_ref.status_code == 200:
+                sha = base_ref.json()["object"]["sha"]
+                await client.post(
+                    f"{base}/git/refs",
+                    headers=headers,
+                    json={"ref": f"refs/heads/{branch}", "sha": sha},
+                )
+
+        for rel_path, content in export_files[:25]:
+            existing = await client.get(f"{base}/contents/{rel_path}", headers=headers, params={"ref": branch})
+            payload: dict = {
+                "message": f"NEWSTARS export: {rel_path}",
+                "content": base64.b64encode(content).decode("ascii"),
+                "branch": branch,
+            }
+            if existing.status_code == 200 and existing.json().get("sha"):
+                payload["sha"] = existing.json()["sha"]
+            put_res = await client.put(f"{base}/contents/{rel_path}", headers=headers, json=payload)
+            if put_res.status_code in (200, 201):
+                pushed_paths.append(rel_path)
+
+    return {
+        "pushed": len(pushed_paths) > 0,
+        "mode": "github-rest",
+        "repo": f"{owner}/{repo}",
+        "branch": branch,
+        "branch_url": f"https://github.com/{owner}/{repo}/tree/{branch}",
+        "file_count": len(pushed_paths),
+        "files": pushed_paths,
+        "message": f"Pushed {len(pushed_paths)} file(s) to {owner}/{repo}@{branch}.",
+    }
+
+
+@app.post("/api/projects/{project_id}/presentation/ask")
+@limiter.limit("20/minute")
+async def ask_presentation_query(
+    request: Request,
+    project_id: str,
+    body: PresentationAskRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Answers a live mid-presentation founder question using the best-fit specialist."""
+    project = get_owned_project(project_id, user, db)
+    q = body.question.strip()
+    ql = q.lower()
+
+    # Smart routing: direct name mention first, then best word-boundary keyword match
+    direct_names = [
+        ("cofounder", ("sarika", "co-founder", "cofounder")),
+        ("ceo", ("siva", "ceo")),
+        ("ba", ("sakthi",)),
+        ("researcher", ("sunil",)),
+        ("ai_eng", ("prapachan",)),
+        ("architect", ("boopathi",)),
+        ("database", ("prajith",)),
+        ("designer", ("samiksha",)),
+        ("frontend", ("jammu",)),
+        ("backend", ("gokul",)),
+        ("qa", ("sagashram",)),
+        ("security", ("kavin",)),
+        ("devops", ("dharani",)),
+    ]
+    route_map = [
+        ("security", ("security", "secret", "hack", "owasp", "vulnerab", "encrypt", "upload")),
+        ("qa", ("test", "qa", "bug", "error", "quality", "coverage")),
+        ("database", ("database", "sql", "postgres", "sqlite", "schema", "table", "migration")),
+        ("devops", ("deploy", "docker", "zip", "git", "vercel", "release", "hosting", "ci/cd")),
+        ("architect", ("architect", "stack", "api", "endpoint", "scale", "system", "microservice")),
+        ("ai_eng", ("llm", "rag", "prompt", "model", "groq", "openai", "ai", "agent")),
+        ("designer", ("design", "ui", "ux", "color", "theme", "prototype", "layout", "screen")),
+        ("frontend", ("frontend", "react", "css", "mobile", "browser", "animation")),
+        ("backend", ("backend", "fastapi", "jwt", "auth", "websocket", "server", "rate limit")),
+        ("researcher", ("market", "competitor", "pricing", "revenue", "demand", "customer", "audience")),
+        ("ba", ("requirement", "user stor", "scope", "abstract", "feature")),
+        ("cofounder", ("mvp focus", "priority", "strategy", "vision")),
+        ("ceo", ("timeline", "roadmap", "team", "milestone", "budget", "launch")),
+    ]
+    chosen_key = ""
+    for key, names in direct_names:
+        if any(re.search(rf"\b{re.escape(nm)}\b", ql) for nm in names):
+            chosen_key = key
+            break
+    if not chosen_key:
+        best_score = 0
+        for key, kws in route_map:
+            score = 0
+            for kw in kws:
+                if len(kw) <= 3:
+                    if re.search(rf"\b{re.escape(kw)}\b", ql):
+                        score += 1
+                elif kw in ql:
+                    score += 1
+            if score > best_score:
+                best_score = score
+                chosen_key = key
+    if not chosen_key:
+        chosen_key = body.speaker_key or "ceo"
+
+    ag = (
+        db.query(AIAgent)
+        .filter(AIAgent.project_id == project.id, AIAgent.agent_key == chosen_key)
+        .first()
+    ) or db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key == "ceo").first()
+
+    speaker_name = ag.name if ag else "Siva"
+    speaker_role = ag.role_title if ag else "CEO / Project Orchestrator"
+    speaker_key = ag.agent_key if ag else "ceo"
+    mem_ctx = build_memory_context(db, project.id, speaker_key, q)
+
+    def fallback_answer() -> dict:
+        return {
+            "answer": (
+                f"Great question — speaking as {speaker_name} ({speaker_role}): for **{project.name}**, "
+                f"we handle '{q[:120]}' directly during {project.current_stage.replace('_', ' ').title()} "
+                "using clear requirements, modular FastAPI + PostgreSQL engineering, and verified QA checks before release."
+            )
+        }
+
+    parsed, provider_used = await llm_provider.complete_json(
+        system_prompt=(
+            f"You are {speaker_name}, {speaker_role} at NEWSTARS AI Software Studio, answering a founder's "
+            f"live mid-presentation raised-hand question during '{body.slide_title or 'Conference Presentation'}'.\n"
+            "Speak warmly, directly, concisely (2–4 natural human sentences, easy to read aloud). "
+            "Ground everything in the project facts below — never invent metrics or tools.\n"
+            'Respond ONLY with JSON: {"answer": "..."}.'
+        ),
+        user_prompt=(
+            f"Project: {project.name} | Stage: {project.current_stage} | v{project.current_version}\n"
+            f"Idea: {(project.idea_text or project.tagline or '')[:360]}\n"
+            f"{mem_ctx}\n\n"
+            f"Founder's raised-hand question: {q}"
+        ),
+        fallback_factory=fallback_answer,
+        tier="fast",
+        agent_key=speaker_key,
+    )
+    answer = str(parsed.get("answer") or fallback_answer()["answer"]).strip()
+
+    if body.meeting_id:
+        meeting = db.query(Meeting).filter(Meeting.id == body.meeting_id, Meeting.project_id == project.id).first()
+        if meeting:
+            db.add(MeetingTranscript(meeting_id=meeting.id, speaker=user.name, speaker_role="founder", content=f"[Raised Hand] {q}"))
+            db.add(MeetingTranscript(meeting_id=meeting.id, speaker=speaker_name, speaker_role=speaker_role, content=answer))
+            db.commit()
+
+    await emit_event(
+        db,
+        project.id,
+        "agent.progress",
+        f"{speaker_name} answered {user.name}'s presentation question.",
+        agent_key=speaker_key,
+        stage=project.current_stage,
+        payload={"presentation_qa": True},
+    )
+
+    return {
+        "agent_key": speaker_key,
+        "speaker": speaker_name,
+        "role": speaker_role,
+        "answer": answer,
+        "provider": provider_used,
+    }
 
 
 # ── REAL-TIME WEBSOCKET ─────────────────────────────────────────────────────

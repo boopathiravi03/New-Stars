@@ -91,7 +91,7 @@ def test_typo_tolerant_bot_chat_never_parrots_and_detects_bg_ai():
         methodology="Dual-Track Agile",
     )
     loc_reply, _ = devon.render_local_reply("where are you", "bg ai", "IDEA_DISCOVERY", "", {}, 0, world_context=wc)
-    assert "07 · Software Development Floor" in loc_reply
+    assert "Software Development Floor" in loc_reply
     assert "Jammu" in loc_reply
 
     typo_loc, _ = devon.render_local_reply("whr r u", "bg ai", "IDEA_DISCOVERY", "", {}, 0, world_context=wc)

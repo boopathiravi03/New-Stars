@@ -1,5 +1,5 @@
-import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Eye, Gamepad2, LayoutDashboard, LogOut, Map, Plus, Radio, X } from "lucide-react";
+import { Component, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Eye, Gamepad2, LayoutDashboard, LogOut, Map, Play, Plus, Radio, X } from "lucide-react";
 import { Link } from "../router";
 import {
   clearAuth,
@@ -12,12 +12,14 @@ import AuthModal from "../newstars-game/components/AuthModal";
 import AgentChatDrawer from "../newstars-game/components/AgentChatDrawer";
 import ApprovalGateCard from "../newstars-game/components/ApprovalGateCard";
 import CharacterStudioModal from "../newstars-game/components/CharacterStudioModal";
+import ConferenceCinemaModal from "../newstars-game/components/ConferenceCinemaModal";
 import ControlCenter from "../newstars-game/components/ControlCenter";
 import MobileTouchControls from "../newstars-game/components/MobileTouchControls";
 import Office2DFallback from "../newstars-game/components/Office2DFallback";
 import OfficeFlowDock from "../newstars-game/components/OfficeFlowDock";
+import StudioExtrasModal from "../newstars-game/components/StudioExtrasModal";
 import VirtualOffice3D, { type CameraViewMode, type HandoffBeamEvent } from "../newstars-game/components/VirtualOffice3D";
-import { OFFICE_ROOMS, type RoomSpec } from "../newstars-game/rooms";
+import { OFFICE_ROOMS, SEAT_DEFS, type RoomSpec, type SeatSpec } from "../newstars-game/rooms";
 import type { AgentInfo, AuthUser, ProjectSnapshot, ProjectSummary } from "../newstars-game/types";
 
 class WebGLGuard extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -46,6 +48,10 @@ export default function AnimationGame() {
   const [error, setError] = useState("");
   const [selectedAgent, setSelectedAgent] = useState<AgentInfo | null>(null);
   const [studioAgent, setStudioAgent] = useState<AgentInfo | null>(null);
+  const [hubOpen, setHubOpen] = useState(false);
+  const [seatedSeat, setSeatedSeat] = useState<SeatSpec | null>(null);
+  const [presentationOpen, setPresentationOpen] = useState(false);
+  const [handRaised, setHandRaised] = useState(false);
   const [nearbyAgent, setNearbyAgent] = useState<AgentInfo | null>(null);
   const [handoffBeams, setHandoffBeams] = useState<HandoffBeamEvent[]>([]);
   const [currentRoom, setCurrentRoom] = useState<RoomSpec | null>(OFFICE_ROOMS[0]);
@@ -123,6 +129,71 @@ export default function AnimationGame() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [cameraView]);
+
+  const handleStandUp = useCallback(() => {
+    setSeatedSeat(null);
+    setHandRaised(false);
+  }, []);
+
+  const handleSeatClick = useCallback((seat: SeatSpec) => {
+    setSeatedSeat((prev) => (prev?.id === seat.id ? null : seat));
+    setHandRaised(false);
+    setMouseLookLocked(false);
+  }, []);
+
+  const toggleSitInRoom = useCallback(
+    (roomKey: "conference" | "presentation") => {
+      if (seatedSeat) {
+        handleStandUp();
+        return;
+      }
+      const roomSeats = SEAT_DEFS.filter((s) => s.roomKey === roomKey);
+      const preferred =
+        roomKey === "conference"
+          ? roomSeats[1] || roomSeats[0]
+          : roomSeats[0];
+      if (preferred) {
+        setSeatedSeat(preferred);
+        setMouseLookLocked(false);
+      }
+    },
+    [seatedSeat, handleStandUp]
+  );
+
+  const startRoomPresentation = useCallback(
+    (roomKey: "conference" | "presentation") => {
+      const roomSeats = SEAT_DEFS.filter((s) => s.roomKey === roomKey);
+      const seat =
+        seatedSeat?.roomKey === roomKey
+          ? seatedSeat
+          : roomKey === "conference"
+            ? roomSeats[1] || roomSeats[0]
+            : roomSeats[0];
+      if (seat) setSeatedSeat(seat);
+      setSelectedAgent(null);
+      setStudioAgent(null);
+      setHubOpen(false);
+      setMouseLookLocked(false);
+      setHandRaised(false);
+      setPresentationOpen(true);
+    },
+    [seatedSeat]
+  );
+
+  // [F] shortcut to sit down / stand up inside Conference or Presentation rooms
+  useEffect(() => {
+    const onSitKey = (e: KeyboardEvent) => {
+      if (presentationOpen || mode !== "play") return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key.toLowerCase() === "f" && (currentRoom?.key === "conference" || currentRoom?.key === "presentation")) {
+        e.preventDefault();
+        toggleSitInRoom(currentRoom.key);
+      }
+    };
+    window.addEventListener("keydown", onSitKey);
+    return () => window.removeEventListener("keydown", onSitKey);
+  }, [presentationOpen, mode, currentRoom, toggleSitInRoom]);
 
   // Release pointer lock automatically whenever opening a chat drawer so user can type & click freely
   const openAgentChat = (ag: AgentInfo | null) => {
@@ -654,10 +725,15 @@ export default function AnimationGame() {
                     resetViewSeq={resetViewSeq}
                     mouseLookLocked={mouseLookLocked}
                     virtualKeysRef={virtualKeysRef}
+                    seatedSeat={seatedSeat}
+                    handRaised={handRaised}
+                    presentationActive={presentationOpen}
                     onMouseLookChange={setMouseLookLocked}
                     onSelectAgent={(ag) => openAgentChat(ag)}
                     onNearbyAgentChange={setNearbyAgent}
                     onRoomChange={setCurrentRoom}
+                    onSeatClick={handleSeatClick}
+                    onStandUp={handleStandUp}
                   />
                 </Suspense>
               </WebGLGuard>
@@ -772,6 +848,50 @@ export default function AnimationGame() {
               </p>
 
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginBottom: roomAgents.length > 0 ? "0.55rem" : 0 }}>
+                {(currentRoom?.key === "conference" || currentRoom?.key === "presentation") && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => toggleSitInRoom(currentRoom.key as "conference" | "presentation")}
+                      style={{
+                        padding: "0.4rem 0.72rem",
+                        borderRadius: "5px",
+                        border: seatedSeat ? "1px solid #22D3EE" : "1px solid rgba(167, 139, 250, 0.55)",
+                        background: seatedSeat ? "rgba(8, 145, 178, 0.28)" : "rgba(139, 92, 246, 0.16)",
+                        color: seatedSeat ? "#A5F3FC" : "#DDD6FE",
+                        fontSize: "0.6rem",
+                        fontWeight: 900,
+                        letterSpacing: "0.06em",
+                        textTransform: "uppercase",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {seatedSeat ? "[F] Stand Up" : "[F] Sit Down"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startRoomPresentation(currentRoom.key as "conference" | "presentation")}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.3rem",
+                        padding: "0.4rem 0.78rem",
+                        borderRadius: "5px",
+                        background: "linear-gradient(90deg, #F59E0B, #EA580C)",
+                        color: "#09090B",
+                        fontSize: "0.6rem",
+                        fontWeight: 900,
+                        letterSpacing: "0.06em",
+                        textTransform: "uppercase",
+                        boxShadow: "0 0 14px rgba(245, 158, 11, 0.35)",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <Play size={11} />
+                      <span>Start Presentation</span>
+                    </button>
+                  </>
+                )}
                 {primaryTalkBot && (
                   <button
                     type="button"
@@ -837,6 +957,26 @@ export default function AnimationGame() {
                   }}
                 >
                   Characters
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHubOpen(true);
+                    setMouseLookLocked(false);
+                  }}
+                  style={{
+                    padding: "0.4rem 0.68rem",
+                    borderRadius: "5px",
+                    border: "1px solid rgba(34, 211, 238, 0.55)",
+                    background: "rgba(34, 211, 238, 0.14)",
+                    color: "#A5F3FC",
+                    fontSize: "0.6rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  Studio Hub
                 </button>
                 <button
                   type="button"
@@ -966,6 +1106,37 @@ export default function AnimationGame() {
               />
             )}
 
+            {/* Studio Hub Modal: Standup · Live Sandbox Preview · Telemetry & Memory · GitHub Export */}
+            {hubOpen && (
+              <StudioExtrasModal
+                projectId={snapshot.project.id}
+                projectName={snapshot.project.name}
+                onStandupDone={() => void refreshProjectNow()}
+                onClose={() => setHubOpen(false)}
+              />
+            )}
+
+            {/* Big-Screen Conference & Presentation Cinema Theater with Raised-Hand Q&A */}
+            {presentationOpen && (
+              <ConferenceCinemaModal
+                projectId={snapshot.project.id}
+                projectName={snapshot.project.name}
+                roomKey={
+                  seatedSeat?.roomKey ||
+                  (currentRoom?.key === "presentation" ? "presentation" : "conference")
+                }
+                seatLabel={seatedSeat?.label || "Audience Seat"}
+                agents={snapshot.agents}
+                onHandRaisedChange={setHandRaised}
+                onClose={() => {
+                  setPresentationOpen(false);
+                  setHandRaised(false);
+                  setSeatedSeat(null);
+                  void refreshProjectNow();
+                }}
+              />
+            )}
+
             {/* Inline Evidence-First HITL Approval Gate inside Play Mode */}
             <ApprovalGateCard
               snapshot={snapshot}
@@ -984,7 +1155,7 @@ export default function AnimationGame() {
             />
 
             {/* Touch Controls (visible only on mobile/tablet/coarse-pointer devices) */}
-            {view3D && !selectedAgent && !studioAgent && (
+            {view3D && !selectedAgent && !studioAgent && !presentationOpen && (
               <MobileTouchControls
                 virtualKeysRef={virtualKeysRef}
                 nearbyAgent={nearbyAgent}

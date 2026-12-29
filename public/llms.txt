@@ -1,0 +1,17 @@
+# New Stars — Software & Product Studio
+
+> New Stars designs, engineers, and scales web, mobile, and AI-powered digital products — and operates an interactive 3D Autonomous AI Software Studio where founders collaborate directly with 13 specialized AI agents.
+
+## Key Pages
+- [Home](https://new-stars-bice.vercel.app/): Studio overview, services, selected case studies, comparison, and FAQ.
+- [Work](https://new-stars-bice.vercel.app/work): Case studies including Farm Trading, Vission Health, and Tribal Lingua AI.
+- [Solutions](https://new-stars-bice.vercel.app/solutions): Product engineering, MVP launches, SaaS platforms, and AI automation.
+- [Industries](https://new-stars-bice.vercel.app/industries): Agriculture, Healthcare, AI/Language, and FinTech delivery experience.
+- [Process](https://new-stars-bice.vercel.app/process): Idea-to-production engineering process with human-in-the-loop quality gates.
+- [Technologies](https://new-stars-bice.vercel.app/technologies): React, TypeScript, Three.js, FastAPI, PostgreSQL, Groq/OpenAI/Gemini LLM stack.
+- [Live 3D AI Studio](https://new-stars-bice.vercel.app/game): Interactive 10-room 3D virtual office with 13 named AI specialists (Siva, Sarika, Sakthi, Sunil Kumar, Prapachan, Boopathi, Prajith, Samiksha, Jammu, Gokul Kannan, Sagashram, Kavin Kumar, Dharani Priyan), real AI backend, Conference Standups, live preview sandbox, and GitHub export.
+- [Start a Project](https://new-stars-bice.vercel.app/contact): Project brief submission backed by PostgreSQL.
+
+## Contact
+- Email: hello@newstars.studio
+- Live App: https://new-stars-bice.vercel.app/

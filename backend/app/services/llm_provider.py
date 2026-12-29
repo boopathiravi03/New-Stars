@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 from ..config import settings
 from ..bot_scripts import get_bot_script
+from .telemetry import estimate_tokens, telemetry
 
 # Static prefix anchored at the front of every system prompt so providers with
 # prefix / KV prompt caching avoid recomputing studio SOP rules across all 12 bots.
@@ -122,12 +123,15 @@ class LLMProvider:
         tier: str = "fast",
         max_retries: int = 1,
         chat_messages: list[dict[str, str]] | None = None,
+        agent_key: str = "studio",
     ) -> tuple[dict[str, Any], str]:
         provider = self.active_provider()
         if provider != "local-engine" and not self.circuit_open():
             anchored_sys = f"{STATIC_STUDIO_PREFIX}\n{system_prompt}"
+            est_in = estimate_tokens(anchored_sys + user_prompt)
             last_err: Exception | None = None
             for attempt in range(max_retries + 1):
+                t0 = time.monotonic()
                 try:
                     raw = await self._call_external(
                         provider,
@@ -140,9 +144,26 @@ class LLMProvider:
                     if isinstance(parsed, dict):
                         self._failure_count = 0
                         self._routing_stats[tier if tier in {"fast", "strong"} else "fast"] += 1
-                        return parsed, f"{provider}:{self._select_model(provider, tier)}"
+                        label = f"{provider}:{self._select_model(provider, tier)}"
+                        telemetry.record(
+                            agent_key=agent_key,
+                            provider=label,
+                            latency_ms=(time.monotonic() - t0) * 1000.0,
+                            input_tokens=est_in,
+                            output_tokens=estimate_tokens(raw),
+                            ok=True,
+                        )
+                        return parsed, label
                 except Exception as exc:
                     last_err = exc
+                    telemetry.record(
+                        agent_key=agent_key,
+                        provider=provider,
+                        latency_ms=(time.monotonic() - t0) * 1000.0,
+                        input_tokens=est_in,
+                        output_tokens=0,
+                        ok=False,
+                    )
                     if attempt < max_retries:
                         self._routing_stats["retries"] += 1
                         await asyncio.sleep(0.25 * (2 ** attempt))
@@ -152,7 +173,16 @@ class LLMProvider:
                     self._circuit_open_until = time.monotonic() + self._cooldown_seconds
 
         self._routing_stats["local_fallback"] += 1
-        return fallback_factory(), "local-engine"
+        fb = fallback_factory()
+        telemetry.record(
+            agent_key=agent_key,
+            provider="local-engine",
+            latency_ms=1.0,
+            input_tokens=estimate_tokens(user_prompt),
+            output_tokens=estimate_tokens(str(fb)),
+            ok=True,
+        )
+        return fb, "local-engine"
 
     async def _call_external(
         self,
@@ -552,6 +582,7 @@ class LLMProvider:
                     lambda: {"reply": local_reply, "suggestions": suggestions},
                     tier=tier,
                     chat_messages=api_chat_messages,
+                    agent_key=agent_key,
                 )
                 if isinstance(parsed.get("reply"), str) and parsed["reply"].strip():
                     raw_sugs = parsed.get("suggestions") if isinstance(parsed.get("suggestions"), list) else []

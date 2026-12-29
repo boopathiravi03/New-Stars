@@ -5,10 +5,10 @@ import { Link, useRouter } from "../../router";
 
 const NAV_LINKS = [
   { label: "WORK", href: "/work", isRoute: true },
-  { label: "SERVICES", href: "/#services", isRoute: false },
+  { label: "SOLUTIONS", href: "/solutions", isRoute: true },
   { label: "PROCESS", href: "/process", isRoute: true },
-  { label: "ABOUT", href: "/#why-new-stars", isRoute: false },
-  { label: "ANIMATION GAME", href: "/game", isRoute: true },
+  { label: "TECH", href: "/technologies", isRoute: true },
+  { label: "AI STUDIO", href: "/game", isRoute: true },
 ];
 
 export default function Navbar() {

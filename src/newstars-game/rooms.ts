@@ -83,7 +83,8 @@ export const OFFICE_ROOMS: RoomSpec[] = [
     accent: "#C084FC",
     wallColor: "#6B458B",
     floorColor: "#322444",
-    purpose: "Meet with AI leadership to answer key discovery questions.",
+    purpose: "Meet with AI leadership to answer key discovery questions and watch live presentations.",
+    hasHoloBoard: true,
     isConference: true,
   },
   {
@@ -268,6 +269,38 @@ export function findRoomAt(x: number, z: number): RoomSpec | null {
   }
   return null;
 }
+
+export interface SeatSpec {
+  id: string;
+  roomKey: "conference" | "presentation";
+  label: string;
+  pos: [number, number, number];
+  yaw: number; // world Y rotation so seated avatar faces inward / toward stage screen
+}
+
+const CONF_CENTER: [number, number, number] = [0, 0, -2];
+const CONF_SEATS: SeatSpec[] = [0, 1, 2, 3, 4, 5].map((i) => {
+  const angle = (i / 6) * Math.PI * 2 + 0.25;
+  const rx = Math.cos(angle) * 2.55;
+  const rz = Math.sin(angle) * 2.55;
+  return {
+    id: `conf-seat-${i}`,
+    roomKey: "conference",
+    label: `Conference Seat ${i + 1}`,
+    pos: [CONF_CENTER[0] + rx, 0, CONF_CENTER[2] + rz],
+    yaw: Math.atan2(-rx, -rz),
+  };
+});
+
+const PRES_CENTER: [number, number, number] = [-11, 0, 22];
+const PRES_SEATS: SeatSpec[] = [
+  { id: "pres-seat-0", roomKey: "presentation", label: "Front Row Left",   pos: [PRES_CENTER[0] - 2.2, 0, PRES_CENTER[2] + 1.2], yaw: Math.PI },
+  { id: "pres-seat-1", roomKey: "presentation", label: "Front Row Right",  pos: [PRES_CENTER[0] + 2.2, 0, PRES_CENTER[2] + 1.2], yaw: Math.PI },
+  { id: "pres-seat-2", roomKey: "presentation", label: "Second Row Left",  pos: [PRES_CENTER[0] - 2.2, 0, PRES_CENTER[2] + 2.6], yaw: Math.PI },
+  { id: "pres-seat-3", roomKey: "presentation", label: "Second Row Right", pos: [PRES_CENTER[0] + 2.2, 0, PRES_CENTER[2] + 2.6], yaw: Math.PI },
+];
+
+export const SEAT_DEFS: SeatSpec[] = [...CONF_SEATS, ...PRES_SEATS];
 
 export const STATE_COLORS: Record<string, string> = {
   IDLE: "#94A3B8",

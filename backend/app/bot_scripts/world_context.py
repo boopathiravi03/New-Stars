@@ -70,9 +70,7 @@ class AgentWorldContext:
 
     @property
     def room_label(self) -> str:
-        num = ROOM_NUMBERS.get(self.current_room, "")
-        title = ROOMS.get(self.current_room, {}).get("title", self.current_room.title())
-        return f"{num} · {title}" if num else title
+        return ROOMS.get(self.current_room, {}).get("title", self.current_room.title())
 
     @property
     def room_purpose(self) -> str:
@@ -152,6 +150,4 @@ def build_agent_world_context(
 
 
 def format_room_label(room_key: str) -> str:
-    num = ROOM_NUMBERS.get(room_key, "")
-    title = ROOMS.get(room_key, {}).get("title", room_key.title())
-    return f"{num} · {title}" if num else title
+    return ROOMS.get(room_key, {}).get("title", room_key.title())

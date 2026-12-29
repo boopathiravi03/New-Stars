@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
-import { OFFICE_ROOMS, ROOM_MAP, resolveWallCollision, type RoomSpec } from "../rooms";
+import { computePath, type GridPoint } from "../pathfinding";
+import { OFFICE_ROOMS, ROOM_MAP, resolveWallCollision, type RoomSpec, type SeatSpec } from "../rooms";
 import type { AgentInfo } from "../types";
 import { AgentCharacter, PlayerAvatar } from "./Characters";
 import CampusEnvironment from "./CampusEnvironment";
+import OfficeProps3D from "./OfficeProps3D";
 import Workstation3D from "./Workstation3D";
 import { getRoomSignTexture, getWallScreenTexture } from "./screenTextures";
 
@@ -31,10 +34,15 @@ interface VirtualOffice3DProps {
   resetViewSeq?: number;
   mouseLookLocked?: boolean;
   virtualKeysRef?: React.MutableRefObject<Set<string>>;
+  seatedSeat?: SeatSpec | null;
+  handRaised?: boolean;
+  presentationActive?: boolean;
   onMouseLookChange?: (active: boolean) => void;
   onSelectAgent: (agent: AgentInfo) => void;
   onNearbyAgentChange: (agent: AgentInfo | null) => void;
   onRoomChange: (room: RoomSpec | null) => void;
+  onSeatClick?: (seat: SeatSpec) => void;
+  onStandUp?: () => void;
 }
 
 function HandoffBeam({
@@ -487,14 +495,22 @@ function OfficeSceneContent({
   resetViewSeq = 0,
   mouseLookLocked = false,
   virtualKeysRef,
+  seatedSeat = null,
+  handRaised = false,
+  presentationActive = false,
   onMouseLookChange,
   onSelectAgent,
   onNearbyAgentChange,
   onRoomChange,
+  onSeatClick,
+  onStandUp,
 }: VirtualOffice3DProps) {
   const { camera, gl } = useThree();
   const keysRef = useRef<Set<string>>(new Set());
   const playerRef = useRef({ x: 0, z: -12.2, yaw: Math.PI, moving: false });
+  const playerPathRef = useRef<GridPoint[]>([]);
+  const walkRingRef = useRef<THREE.Mesh>(null);
+  const floorDownRef = useRef<{ x: number; y: number } | null>(null);
   const orbitRef = useRef({ yaw: 0, pitch: 0.58, fpPitch: 0, fpFov: 68, dist: 14.5, dragging: false, lastX: 0, lastY: 0 });
   const viewRef = useRef<CameraViewMode>(cameraView);
   const mouseLookRef = useRef<boolean>(mouseLookLocked);
@@ -504,12 +520,29 @@ function OfficeSceneContent({
   const agentsRef = useRef<AgentInfo[]>(agents);
   const onNearbyRef = useRef(onNearbyAgentChange);
   const onSelectRef = useRef(onSelectAgent);
+  const seatedSeatRef = useRef<SeatSpec | null>(seatedSeat);
+  const presentationActiveRef = useRef<boolean>(presentationActive);
+  const onStandUpRef = useRef(onStandUp);
   useEffect(() => {
     agentsRef.current = agents;
   }, [agents]);
   useEffect(() => {
     onMouseLookRef.current = onMouseLookChange;
-  }, [onMouseLookChange]);
+    onStandUpRef.current = onStandUp;
+  }, [onMouseLookChange, onStandUp]);
+  useEffect(() => {
+    presentationActiveRef.current = presentationActive;
+  }, [presentationActive]);
+  useEffect(() => {
+    seatedSeatRef.current = seatedSeat;
+    if (seatedSeat) {
+      playerPathRef.current = [];
+      playerRef.current.x = seatedSeat.pos[0];
+      playerRef.current.z = seatedSeat.pos[2];
+      playerRef.current.yaw = seatedSeat.yaw;
+      playerRef.current.moving = false;
+    }
+  }, [seatedSeat]);
 
   const tryLockPointer = (dom: HTMLCanvasElement) => {
     try {
@@ -690,7 +723,18 @@ function OfficeSceneContent({
     if (held("d") || held("arrowright")) mx += 1;
 
     const p = playerRef.current;
-    if (mx !== 0 || mz !== 0) {
+    const activeSeat = seatedSeatRef.current;
+    if (activeSeat && presentationActiveRef.current) {
+      p.x = activeSeat.pos[0];
+      p.z = activeSeat.pos[2];
+      p.yaw = activeSeat.yaw;
+      p.moving = false;
+    } else if (mx !== 0 || mz !== 0) {
+      if (activeSeat) {
+        onStandUpRef.current?.();
+      }
+      // Manual keyboard/touch input immediately overrides click-to-walk path
+      playerPathRef.current = [];
       const len = Math.hypot(mx, mz);
       mx /= len;
       mz /= len;
@@ -707,8 +751,38 @@ function OfficeSceneContent({
       p.x = nx;
       p.z = nz;
       p.yaw = Math.atan2(wx, wz);
+    } else if (activeSeat) {
+      p.x = activeSeat.pos[0];
+      p.z = activeSeat.pos[2];
+      p.yaw = activeSeat.yaw;
+      p.moving = false;
+    } else if (playerPathRef.current.length > 0) {
+      const wp = playerPathRef.current[0];
+      const dx = wp[0] - p.x;
+      const dz = wp[1] - p.z;
+      const dist = Math.hypot(dx, dz);
+      const speed = 7.2;
+      if (dist > 0.05) {
+        const step = Math.min(speed * dt, dist);
+        const [nx, nz] = resolveWallCollision(p.x + (dx / dist) * step, p.z + (dz / dist) * step, p.x, p.z, 0.42);
+        p.moving = Math.hypot(nx - p.x, nz - p.z) > 0.001;
+        p.x = nx;
+        p.z = nz;
+        p.yaw = Math.atan2(dx, dz);
+      }
+      if (dist <= 0.35) {
+        playerPathRef.current.shift();
+      }
     } else {
       p.moving = false;
+    }
+
+    if (walkRingRef.current) {
+      const lastWp = playerPathRef.current[playerPathRef.current.length - 1];
+      walkRingRef.current.visible = Boolean(lastWp);
+      if (lastWp) {
+        walkRingRef.current.position.set(lastWp[0], 0.05, lastWp[1]);
+      }
     }
 
     // Room detection callback
@@ -739,11 +813,25 @@ function OfficeSceneContent({
       onNearbyRef.current(closestAgent);
     }
 
-    // Frame-rate independent smooth camera (Overview / Close-Up Over-Shoulder / First-Person)
+    // Frame-rate independent smooth camera (Theater Audience POV / Overview / Close-Up / First-Person)
     const o = orbitRef.current;
     const smooth = 1 - Math.exp(-9 * dt);
     const mode = viewRef.current;
-    if (mode === "firstperson") {
+    if (presentationActiveRef.current) {
+      const theaterRoom = seatedSeatRef.current?.roomKey || (lastRoomRef.current === "presentation" ? "presentation" : "conference");
+      const targetCam = theaterRoom === "presentation"
+        ? new THREE.Vector3(-11, 2.35, 26.1)
+        : new THREE.Vector3(0, 2.45, 2.05);
+      const lookTarget = theaterRoom === "presentation"
+        ? new THREE.Vector3(-11, 1.65, 17.72)
+        : new THREE.Vector3(0, 1.68, -6.28);
+      camera.position.lerp(targetCam, 1 - Math.exp(-5 * dt));
+      camera.lookAt(lookTarget);
+      if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - 52) > 0.2) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 52, smooth);
+        camera.updateProjectionMatrix();
+      }
+    } else if (mode === "firstperson") {
       const eyePos = new THREE.Vector3(p.x, 1.48, p.z);
       camera.position.lerp(eyePos, 1 - Math.exp(-16 * dt));
       const lookX = p.x - Math.sin(o.yaw) * Math.cos(o.fpPitch) * 6;
@@ -788,14 +876,56 @@ function OfficeSceneContent({
       <pointLight position={[-11, 7, 22]} intensity={26} color="#F59E0B" distance={30} />
       <pointLight position={[7, 7, 22]} intensity={22} color="#2DD4BF" distance={30} />
 
+      <fog attach="fog" args={["#1A2742", 44, 118]} />
+      <Environment resolution={256} frames={1}>
+        <Lightformer form="rect" intensity={1.1} position={[0, 14, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[32, 32, 1]} color="#E0E7FF" />
+        <Lightformer form="ring" intensity={0.8} position={[-18, 8, -10]} scale={14} color="#C4B5FD" />
+        <Lightformer form="rect" intensity={0.7} position={[18, 6, 12]} scale={[14, 10, 1]} color="#67E8F9" />
+      </Environment>
+      <ContactShadows
+        position={[0, 0.008, 4]}
+        opacity={0.38}
+        scale={64}
+        blur={2.4}
+        far={5}
+        frames={1}
+        resolution={512}
+        color="#050811"
+      />
+
       {/* Lush manicured green campus lawn surrounding the roads & buildings */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.025, 4]}>
         <planeGeometry args={[180, 180]} />
         <meshStandardMaterial color="#1F513A" roughness={0.94} metalness={0.02} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.018, 4]}>
+      {/* Click-to-Walk office floor plane (ignores drags > 8px) */}
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, -0.016, 4]}
+        onPointerDown={(e) => {
+          floorDownRef.current = { x: e.clientX, y: e.clientY };
+        }}
+        onClick={(e) => {
+          if (presentationActiveRef.current) return;
+          if (floorDownRef.current && Math.hypot(e.clientX - floorDownRef.current.x, e.clientY - floorDownRef.current.y) > 8) {
+            return;
+          }
+          if (seatedSeatRef.current) {
+            onStandUpRef.current?.();
+          }
+          const pt = e.point;
+          const [tx, tz] = resolveWallCollision(pt.x, pt.z, playerRef.current.x, playerRef.current.z, 0.45);
+          playerPathRef.current = computePath(playerRef.current.x, playerRef.current.z, tx, tz);
+        }}
+      >
         <planeGeometry args={[42, 50]} />
         <meshStandardMaterial color="#275B43" roughness={0.92} metalness={0.04} />
+      </mesh>
+
+      {/* Click-to-walk destination indicator ring */}
+      <mesh ref={walkRingRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.28, 0.44, 24]} />
+        <meshBasicMaterial color="#22D3EE" transparent opacity={0.85} />
       </mesh>
 
       {/* Tech-Campus Roads, Crosswalks, HQ Arch, Streetlamps, Trees & Surrounding Buildings */}
@@ -810,6 +940,9 @@ function OfficeSceneContent({
           awaitingApproval={waitingRooms.includes(room.key)}
         />
       ))}
+
+      {/* Lived-in Interior Props (rugs, CEO Cabin lounge sofa/table, clickable conference & presentation seats, plants) */}
+      <OfficeProps3D rooms={OFFICE_ROOMS} seatedSeatId={seatedSeat?.id || null} onSeatClick={onSeatClick} />
 
       {/* Live Animated 3D Handoff Beams (lead -> reviewer) */}
       {handoffBeams.map((beam) => {
@@ -839,20 +972,31 @@ function OfficeSceneContent({
       ))}
 
       {/* 13 Live Backend-Driven AI Employee Characters */}
-      {agents.map((ag) => (
-        <AgentCharacter
-          key={ag.agent_key}
-          agent={ag}
-          selected={selectedAgentKey === ag.agent_key}
-          nearby={nearbyAgentKey === ag.agent_key}
-          recommended={recommendedAgentKey === ag.agent_key}
-          playerPosRef={playerRef}
-          onSelect={onSelectAgent}
-        />
-      ))}
+      {agents.map((ag) => {
+        const activeBeam = handoffBeams.find((b) => b.fromKey === ag.agent_key);
+        const targetAg = activeBeam ? agents.find((a) => a.agent_key === activeBeam.toKey) : null;
+        return (
+          <AgentCharacter
+            key={ag.agent_key}
+            agent={ag}
+            selected={selectedAgentKey === ag.agent_key}
+            nearby={nearbyAgentKey === ag.agent_key}
+            recommended={recommendedAgentKey === ag.agent_key}
+            speechBubble={targetAg ? `Handing off → ${targetAg.name.split(" ")[0]}` : null}
+            playerPosRef={playerRef}
+            onSelect={onSelectAgent}
+          />
+        );
+      })}
 
-      {/* Human Founder Avatar (hidden in First-Person inside-sim view) */}
-      <PlayerAvatar positionRef={playerRef} hidden={cameraView === "firstperson"} />
+      {/* Human Founder Avatar (hidden in First-Person inside-sim view, shown while seated in audience POV) */}
+      <PlayerAvatar
+        positionRef={playerRef}
+        hidden={cameraView === "firstperson" && !presentationActive}
+        seated={Boolean(seatedSeat)}
+        seatY={seatedSeat?.roomKey === "presentation" ? 0.11 : 0}
+        handRaised={handRaised}
+      />
     </>
   );
 }
@@ -862,7 +1006,12 @@ export default function VirtualOffice3D(props: VirtualOffice3DProps) {
     <Canvas
       camera={{ position: [0, 12, -2], fov: 48, near: 0.05, far: 220 }}
       dpr={[1, 1.75]}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      gl={{
+        antialias: true,
+        powerPreference: "high-performance",
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.08,
+      }}
       style={{ width: "100%", height: "100%", background: "#1A2742" }}
     >
       <OfficeSceneContent {...props} />

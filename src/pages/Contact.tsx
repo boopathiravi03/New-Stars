@@ -69,6 +69,8 @@ const INITIAL_FORM: FormData = {
 export default function Contact() {
   const [form, setForm] = useState<FormData>(INITIAL_FORM);
   const [error, setError] = useState<string>("");
+  const [submitting, setSubmitting] = useState(false);
+  const [inquiryId, setInquiryId] = useState<string>("");
   const [submitted, setSubmitted] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -94,7 +96,7 @@ export default function Contact() {
     }
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) {
       setError("Please enter your name.");
@@ -109,8 +111,38 @@ export default function Contact() {
       return;
     }
     setError("");
-    setSubmitted(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setSubmitting(true);
+    try {
+      const resp = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          company: form.company.trim(),
+          project_type: form.projectType,
+          budget: form.budget,
+          timeline: form.timeline,
+          message: form.message.trim(),
+        }),
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => null);
+        throw new Error(errData?.detail || `HTTP ${resp.status}`);
+      }
+      const data = await resp.json();
+      setInquiryId(String(data.id || ""));
+      setSubmitted(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `${err.message}. You can also email hello@newstars.studio directly.`
+          : "Could not submit right now. Please email hello@newstars.studio directly."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const buildMailtoHref = () => {
@@ -226,13 +258,13 @@ export default function Contact() {
                       marginBottom: "0.75rem",
                     }}
                   >
-                    Brief prepared, {form.name.split(" ")[0]}.
+                    Brief received, {form.name.split(" ")[0]}.
                   </h2>
 
                   <p style={{ fontSize: "1rem", lineHeight: 1.65, color: "#445648", marginBottom: "1.75rem", maxWidth: "520px" }}>
-                    Your inquiry for <strong>{form.projectType}</strong> ({form.budget}, {form.timeline}) is ready.
-                    Because this is a static frontend without a backend mailer connected yet, click below to send it
-                    straight from your email client — or copy our address.
+                    Your inquiry for <strong>{form.projectType}</strong> ({form.budget}, {form.timeline}) has been
+                    saved securely in our database{inquiryId ? <> (ref <code style={{ color: "#1F3123" }}>{inquiryId.slice(0, 8)}</code>)</> : null}.
+                    We&apos;ll reply within 24 hours — or click below if you&apos;d also like to send a copy from your email client.
                   </p>
 
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "0.85rem", marginBottom: "2rem" }}>
@@ -458,12 +490,13 @@ export default function Contact() {
                   <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "1.25rem" }}>
                     <button
                       type="submit"
+                      disabled={submitting}
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
                         gap: "0.55rem",
                         padding: "1rem 2rem",
-                        background: "#1F3123",
+                        background: submitting ? "#6B7465" : "#1F3123",
                         color: "#FBF7EF",
                         fontSize: "0.72rem",
                         fontWeight: 700,
@@ -471,9 +504,10 @@ export default function Contact() {
                         textTransform: "uppercase",
                         borderRadius: "2px",
                         transition: "background 0.2s ease, transform 0.2s ease",
+                        cursor: submitting ? "wait" : "pointer",
                       }}
                     >
-                      <span>Send Project Brief</span>
+                      <span>{submitting ? "Sending…" : "Send Project Brief"}</span>
                       <ArrowRight size={14} strokeWidth={2.4} />
                     </button>
 

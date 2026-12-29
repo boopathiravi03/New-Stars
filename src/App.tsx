@@ -3,7 +3,6 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import { Router, useRouter } from "./router";
-import StarLogoIntro from "./components/logo/StarLogoIntro";
 
 const Home = lazy(() => import("./pages/Home"));
 const Work = lazy(() => import("./pages/Work"));
@@ -113,7 +112,6 @@ export default function App() {
 
   return (
     <Router>
-      <StarLogoIntro />
       <Suspense fallback={<PageLoader />}>
         <AppRoutes />
       </Suspense>

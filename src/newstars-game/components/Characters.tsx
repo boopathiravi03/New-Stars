@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { getAgentAppearance } from "../characterCatalog";
+import { computePath, type GridPoint } from "../pathfinding";
 import { STATE_COLORS } from "../rooms";
 import type { AgentInfo } from "../types";
 import BoyAvatar3D from "./BoyAvatar3D";
@@ -14,6 +15,7 @@ interface AgentCharacterProps {
   selected: boolean;
   nearby: boolean;
   recommended?: boolean;
+  speechBubble?: string | null;
   playerPosRef: React.MutableRefObject<{ x: number; z: number; yaw: number; moving: boolean }>;
   onSelect: (agent: AgentInfo) => void;
 }
@@ -30,11 +32,15 @@ export function AgentCharacter({
   selected,
   nearby,
   recommended = false,
+  speechBubble = null,
   playerPosRef,
   onSelect,
 }: AgentCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const beaconRef = useRef<THREE.Mesh>(null);
+  const badgeRef = useRef<HTMLButtonElement>(null);
+  const labelAlphaRef = useRef(0);
+  const hoveredRef = useRef(false);
   const downPosRef = useRef<{ x: number; y: number } | null>(null);
   const [isWalking, setIsWalking] = useState(false);
   const [atDesk, setAtDesk] = useState(true);
@@ -42,6 +48,16 @@ export function AgentCharacter({
   const atDeskRef = useRef(true);
 
   const curPos = useRef(new THREE.Vector3(agent.target_pos[0], 0, agent.target_pos[2]));
+  const pathRef = useRef<GridPoint[]>([]);
+  const lastGoalRef = useRef<string>(`${agent.target_pos[0].toFixed(2)},${agent.target_pos[2].toFixed(2)}`);
+
+  // Recompute collision-free A* doorway path whenever target_pos changes
+  useEffect(() => {
+    const gk = `${agent.target_pos[0].toFixed(2)},${agent.target_pos[2].toFixed(2)}`;
+    if (gk === lastGoalRef.current) return;
+    lastGoalRef.current = gk;
+    pathRef.current = computePath(curPos.current.x, curPos.current.z, agent.target_pos[0], agent.target_pos[2]);
+  }, [agent.target_pos]);
   const stateColor = useMemo(() => STATE_COLORS[agent.state] || "#94A3B8", [agent.state]);
   const appearance = useMemo(() => getAgentAppearance(agent), [agent]);
   const seed = useMemo(
@@ -55,12 +71,14 @@ export function AgentCharacter({
     const root = rootRef.current;
     if (!root) return;
 
-    const tx = agent.target_pos[0];
-    const tz = agent.target_pos[2];
+    const wp = pathRef.current[0];
+    const tx = wp ? wp[0] : agent.target_pos[0];
+    const tz = wp ? wp[1] : agent.target_pos[2];
     const dx = tx - curPos.current.x;
     const dz = tz - curPos.current.z;
     const dist = Math.hypot(dx, dz);
-    const walking = dist > 0.12;
+    const totalDist = Math.hypot(agent.target_pos[0] - curPos.current.x, agent.target_pos[2] - curPos.current.z);
+    const walking = totalDist > 0.12;
 
     if (walking !== walkingRef.current) {
       walkingRef.current = walking;
@@ -74,13 +92,18 @@ export function AgentCharacter({
     }
 
     if (walking) {
-      const speed = dist > 5 ? 4.2 : 3.2;
-      const step = Math.min(speed * dt, dist);
-      curPos.current.x += (dx / dist) * step;
-      curPos.current.z += (dz / dist) * step;
-      const desiredYaw = Math.atan2(dx, dz);
-      const diff = Math.atan2(Math.sin(desiredYaw - root.rotation.y), Math.cos(desiredYaw - root.rotation.y));
-      root.rotation.y += diff * Math.min(1, 10 * dt);
+      const speed = totalDist > 5 ? 4.4 : 3.2;
+      const step = Math.min(speed * dt, Math.max(dist, 0.001));
+      if (dist > 0.01) {
+        curPos.current.x += (dx / dist) * step;
+        curPos.current.z += (dz / dist) * step;
+        const desiredYaw = Math.atan2(dx, dz);
+        const diff = Math.atan2(Math.sin(desiredYaw - root.rotation.y), Math.cos(desiredYaw - root.rotation.y));
+        root.rotation.y += diff * Math.min(1, 10 * dt);
+      }
+      if (wp && dist <= step + 0.08) {
+        pathRef.current.shift();
+      }
     } else if (nearby || selected) {
       // Smoothly turn to face the founder when conversing
       const px = playerPosRef.current.x - curPos.current.x;
@@ -111,6 +134,35 @@ export function AgentCharacter({
             : 1;
       beaconRef.current.scale.setScalar(pulse);
     }
+
+    // Slow, smooth proximity reveal animation for the bot's name card (zero React re-renders)
+    const pDist = Math.hypot(
+      playerPosRef.current.x - curPos.current.x,
+      playerPosRef.current.z - curPos.current.z
+    );
+    let targetAlpha = 0;
+    if (nearby || selected || hoveredRef.current) {
+      targetAlpha = 1;
+    } else if (pDist < 6.8) {
+      const u = THREE.MathUtils.clamp((6.8 - pDist) / 3.2, 0, 1);
+      targetAlpha = u * u * (3 - 2 * u);
+    } else if (recommended && pDist < 8.5) {
+      const u = THREE.MathUtils.clamp((8.5 - pDist) / 3.6, 0, 1);
+      targetAlpha = u * u * (3 - 2 * u);
+    }
+    const rate = targetAlpha > labelAlphaRef.current ? 2.8 : 2.2;
+    labelAlphaRef.current = THREE.MathUtils.lerp(
+      labelAlphaRef.current,
+      targetAlpha,
+      1 - Math.exp(-rate * dt)
+    );
+    if (badgeRef.current) {
+      const a = labelAlphaRef.current;
+      const clamped = a < 0.01 ? 0 : a > 0.995 ? 1 : a;
+      badgeRef.current.style.opacity = clamped.toFixed(3);
+      badgeRef.current.style.transform = `translateY(${((1 - clamped) * 12).toFixed(2)}px) scale(${(0.86 + clamped * 0.14).toFixed(3)})`;
+      badgeRef.current.style.pointerEvents = clamped > 0.25 ? "auto" : "none";
+    }
   });
 
   const proceduralNode = (
@@ -128,9 +180,11 @@ export function AgentCharacter({
     <group
       ref={rootRef}
       onPointerOver={() => {
+        hoveredRef.current = true;
         document.body.style.cursor = "pointer";
       }}
       onPointerOut={() => {
+        hoveredRef.current = false;
         document.body.style.cursor = "default";
       }}
       onPointerDown={(e) => {
@@ -173,15 +227,45 @@ export function AgentCharacter({
         <meshBasicMaterial color={stateColor} />
       </mesh>
 
-      {/* Compact Name, State & Proximity Talk Badge */}
-      <Html center position={[0, nearby && !selected ? 2.54 : 2.4, 0]} zIndexRange={[2, 0]} style={{ pointerEvents: "auto" }}>
+      {/* Transient Handoff / Standup Speech Bubble */}
+      {speechBubble && (
+        <Html center position={[0, 3.05, 0]} zIndexRange={[3, 0]} style={{ pointerEvents: "none" }}>
+          <div
+            style={{
+              maxWidth: "190px",
+              background: "rgba(15, 23, 42, 0.94)",
+              border: `1px solid ${agent.accent_color}`,
+              borderRadius: "10px",
+              padding: "4px 9px",
+              fontSize: "8.5px",
+              fontWeight: 700,
+              color: "#E2E8F0",
+              textAlign: "center",
+              boxShadow: `0 6px 18px rgba(0,0,0,0.5), 0 0 12px ${agent.accent_color}55`,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {speechBubble}
+          </div>
+        </Html>
+      )}
+
+      {/* Compact Name, State & Proximity Talk Badge (slowly fades & rises as founder approaches) */}
+      <Html center position={[0, nearby && !selected ? 2.54 : 2.4, 0]} zIndexRange={[2, 0]} style={{ pointerEvents: "none" }}>
         <button
+          ref={badgeRef}
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onSelect(agent);
           }}
           style={{
+            opacity: 0,
+            transform: "translateY(12px) scale(0.86)",
+            pointerEvents: "none",
+            willChange: "opacity, transform",
             background: nearby ? "rgba(15, 15, 26, 0.95)" : recommended ? "rgba(6, 78, 59, 0.92)" : "rgba(9, 9, 13, 0.86)",
             border: `1px solid ${selected ? "#FFFFFF" : nearby ? agent.accent_color : recommended ? "#34D399" : stateColor}`,
             borderRadius: "6px",
@@ -219,44 +303,78 @@ export function AgentCharacter({
 export function PlayerAvatar({
   positionRef,
   hidden = false,
+  seated = false,
+  seatY = 0,
+  handRaised = false,
 }: {
   positionRef: React.MutableRefObject<{ x: number; z: number; yaw: number; moving: boolean }>;
   hidden?: boolean;
+  seated?: boolean;
+  seatY?: number;
+  handRaised?: boolean;
 }) {
   const rootRef = useRef<THREE.Group>(null);
 
   useFrame(() => {
     const p = positionRef.current;
     if (rootRef.current) {
-      rootRef.current.position.set(p.x, 0, p.z);
-      rootRef.current.rotation.y = THREE.MathUtils.lerp(rootRef.current.rotation.y, p.yaw, 0.2);
+      rootRef.current.position.set(
+        p.x,
+        THREE.MathUtils.lerp(rootRef.current.position.y, seated ? seatY : 0, 0.25),
+        p.z
+      );
+      let diff = p.yaw - rootRef.current.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      rootRef.current.rotation.y += diff * 0.22;
     }
   });
 
   return (
     <group ref={rootRef} visible={!hidden}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.035, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, seated ? -seatY + 0.035 : 0.035, 0]}>
         <ringGeometry args={[0.48, 0.62, 32]} />
-        <meshBasicMaterial color="#22D3EE" transparent opacity={0.85} />
+        <meshBasicMaterial color={handRaised ? "#F59E0B" : "#22D3EE"} transparent opacity={0.85} />
       </mesh>
-      <BoyAvatar3D movingRef={positionRef} />
+      <BoyAvatar3D movingRef={positionRef} seated={seated} handRaised={handRaised} />
       {!hidden && (
-        <Html center position={[0, 2.08, 0]} zIndexRange={[2, 0]} style={{ pointerEvents: "none" }}>
-          <div
-            style={{
-              background: "rgba(8, 145, 178, 0.92)",
-              border: "1px solid #67E8F9",
-              borderRadius: "999px",
-              padding: "2px 9px",
-              fontSize: "8px",
-              fontWeight: 800,
-              color: "#FFFFFF",
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-              whiteSpace: "nowrap",
-            }}
-          >
-            You (Founder)
+        <Html center position={[0, seated ? 1.9 : 2.08, 0]} zIndexRange={[2, 0]} style={{ pointerEvents: "none" }}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }}>
+            {handRaised && (
+              <div
+                style={{
+                  background: "rgba(245, 158, 11, 0.96)",
+                  border: "1px solid #FDE68A",
+                  borderRadius: "999px",
+                  padding: "2px 9px",
+                  fontSize: "8px",
+                  fontWeight: 900,
+                  color: "#09090B",
+                  letterSpacing: "0.12em",
+                  textTransform: "uppercase",
+                  whiteSpace: "nowrap",
+                  boxShadow: "0 0 14px rgba(245, 158, 11, 0.65)",
+                }}
+              >
+                Question Raised
+              </div>
+            )}
+            <div
+              style={{
+                background: "rgba(8, 145, 178, 0.92)",
+                border: "1px solid #67E8F9",
+                borderRadius: "999px",
+                padding: "2px 9px",
+                fontSize: "8px",
+                fontWeight: 800,
+                color: "#FFFFFF",
+                letterSpacing: "0.14em",
+                textTransform: "uppercase",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {seated ? "You (Seated)" : "You (Founder)"}
+            </div>
           </div>
         </Html>
       )}

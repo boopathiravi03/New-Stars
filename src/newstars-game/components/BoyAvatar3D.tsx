@@ -4,6 +4,8 @@ import * as THREE from "three";
 
 interface BoyAvatar3DProps {
   movingRef: React.MutableRefObject<{ moving: boolean }>;
+  seated?: boolean;
+  handRaised?: boolean;
 }
 
 function makeLightningShirtTexture(): THREE.CanvasTexture {
@@ -107,7 +109,7 @@ function makeEyeTexture(): THREE.CanvasTexture {
  * - Khaki cargo shorts with side flap pockets, bare legs, white crew socks, maroon/white sneakers
  * - Animated walk cycle, idle breathing, gentle arm swing & blinking eyelids (feet flush at y = 0)
  */
-export default function BoyAvatar3D({ movingRef }: BoyAvatar3DProps) {
+export default function BoyAvatar3D({ movingRef, seated = false, handRaised = false }: BoyAvatar3DProps) {
   const upperRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
   const leftArmRef = useRef<THREE.Group>(null);
@@ -129,28 +131,39 @@ export default function BoyAvatar3D({ movingRef }: BoyAvatar3DProps) {
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
-    const moving = movingRef.current.moving;
+    const moving = !seated && movingRef.current.moving;
 
-    // Smooth hip-pivoted leg stride
+    // Smooth hip-pivoted leg stride or comfortable 90-deg seated bench posture
     if (leftLegRef.current && rightLegRef.current) {
-      const swing = moving ? Math.sin(t * 9.5) * 0.56 : 0;
-      leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, swing, 0.22);
-      rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, -swing, 0.22);
+      if (seated) {
+        leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, -1.35, 0.2);
+        rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, -1.35, 0.2);
+      } else {
+        const swing = moving ? Math.sin(t * 9.5) * 0.56 : 0;
+        leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, swing, 0.22);
+        rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, -swing, 0.22);
+      }
     }
 
-    // Natural opposing arm swing & relaxed A-pose
+    // Natural opposing arm swing or raised hand when asking a query mid-conference
     if (leftArmRef.current && rightArmRef.current) {
       const armSwing = moving ? Math.sin(t * 9.5) * 0.48 : Math.sin(t * 1.8) * 0.04;
-      leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, -armSwing, 0.2);
-      rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, armSwing, 0.2);
-      leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, 0.24, 0.15);
-      rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, -0.24, 0.15);
+      leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, seated ? -0.35 : -armSwing, 0.2);
+      leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, seated ? 0.16 : 0.24, 0.15);
+      if (handRaised) {
+        const wave = Math.sin(t * 5.2) * 0.12;
+        rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, -2.65, 0.18);
+        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, -0.22 + wave, 0.18);
+      } else {
+        rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, seated ? -0.35 : armSwing, 0.2);
+        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, seated ? -0.16 : -0.24, 0.15);
+      }
     }
 
-    // Energetic walk bounce / gentle idle breathing
+    // Energetic walk bounce / gentle idle breathing / lower hip offset when seated
     if (upperRef.current) {
       const bob = moving ? Math.abs(Math.sin(t * 9.5)) * 0.045 : Math.sin(t * 2.1) * 0.012;
-      upperRef.current.position.y = bob;
+      upperRef.current.position.y = THREE.MathUtils.lerp(upperRef.current.position.y, bob, 0.25);
     }
 
     // Subtle expressive head tilt
@@ -304,7 +317,7 @@ export default function BoyAvatar3D({ movingRef }: BoyAvatar3DProps) {
   );
 
   return (
-    <group>
+    <group position={[0, seated ? -0.18 : 0, 0]}>
       {/* Articulated hip-pivoted legs */}
       {renderLeg(1, leftLegRef)}
       {renderLeg(-1, rightLegRef)}
