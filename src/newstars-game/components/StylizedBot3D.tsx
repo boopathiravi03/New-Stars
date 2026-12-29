@@ -12,6 +12,7 @@ export interface StylizedBot3DProps {
   sittingAtDesk?: boolean;
   audienceSeated?: boolean;
   lookYawRef?: React.MutableRefObject<number>;
+  speedRef?: React.MutableRefObject<number>;
   enableLod?: boolean;
   seed?: number;
 }
@@ -118,22 +119,30 @@ export default function StylizedBot3D({
   sittingAtDesk = false,
   audienceSeated = false,
   lookYawRef,
+  speedRef,
   enableLod = true,
   seed = 0,
 }: StylizedBot3DProps) {
   const rootRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
+  const pelvisRef = useRef<THREE.Group>(null);
+  const torsoRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
   const leftArmRef = useRef<THREE.Group>(null);
   const rightArmRef = useRef<THREE.Group>(null);
+  const leftElbowRef = useRef<THREE.Group>(null);
+  const rightElbowRef = useRef<THREE.Group>(null);
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
   const leftKneeRef = useRef<THREE.Group>(null);
   const rightKneeRef = useRef<THREE.Group>(null);
+  const leftAnkleRef = useRef<THREE.Group>(null);
+  const rightAnkleRef = useRef<THREE.Group>(null);
   const leftLidRef = useRef<THREE.Mesh>(null);
   const rightLidRef = useRef<THREE.Mesh>(null);
   const mouthRef = useRef<THREE.Mesh>(null);
   const worldPosVec = useRef(new THREE.Vector3());
+  const gaitPhaseRef = useRef(seed * 0.73);
 
   const eyeTex = useMemo(() => getStylizedEyeTexture(config.eye_color), [config.eye_color]);
   const beltTex = useMemo(() => makeTechBeltTexture(config.accent_color), [config.accent_color]);
@@ -155,6 +164,16 @@ export default function StylizedBot3D({
       highDetail = camera.position.distanceTo(worldPosVec.current) < 24;
     }
 
+    // Integrated velocity-matched gait phase (prevents foot sliding & walk-to-stop snapping!)
+    const asym = 1 + ((seed % 7) - 3) * 0.008;
+    const rawSpeed = speedRef ? speedRef.current : walking ? (running ? 4.6 : 3.0) : 0;
+    const clampedSpeed = walking ? Math.max(0.8, rawSpeed) : 0;
+    if (walking) {
+      // Stride frequency mathematically tracks ground speed: 3 m/s ≈ 6.9 rad/s, 4.8 m/s ≈ 11 rad/s
+      gaitPhaseRef.current += dt * clampedSpeed * 2.35 * asym;
+    }
+    const phase = gaitPhaseRef.current;
+
     const isWorking = !walking && !audienceSeated && (state === "WORKING" || state === "TESTING" || state === "PLANNING" || state === "THINKING" || state === "IDLE");
     const isSitting = (sittingAtDesk || audienceSeated) && !walking;
     const isTyping = isSitting && !audienceSeated && state !== "IDLE";
@@ -162,38 +181,80 @@ export default function StylizedBot3D({
     const isAlert = state === "WAITING_FOR_APPROVAL" && !walking && !isSitting;
     const isTalking = talking || (!walking && !isSitting && (state === "COLLABORATING" || state === "IN_MEETING"));
 
-    // ── Smooth hip & body height (sit / walk bounce / idle breath / celebrate) ──
-    let targetBodyY = Math.sin(t * 2.0) * 0.012;
-    let targetPitch = 0;
+    // ── Pelvis: Contact -> Down -> Passing -> Up vertical bounce, sway, twist & drop ──
+    let targetBodyY = Math.sin(t * 2.0) * 0.01;
+    let targetPelvisX = 0;
+    let targetPelvisYaw = 0;
+    let targetPelvisRoll = 0;
+    let targetTorsoYaw = 0;
+    let targetTorsoRoll = Math.sin(t * 1.1) * 0.012;
+    let targetTorsoPitch = 0;
+
     if (walking) {
-      const freq = running ? 13 : 9.2;
-      targetBodyY = Math.abs(Math.sin(t * freq)) * (running ? 0.072 : 0.042);
-      targetPitch = running ? 0.14 : 0.06;
+      const speedRatio = THREE.MathUtils.clamp(clampedSpeed / 4.5, 0.45, 1.2);
+      const bob = running ? 0.056 : 0.036;
+      // Double-frequency vertical wave: peaks on Passing, drops on Down/Contact
+      targetBodyY = Math.sin(phase * 2) * bob * speedRatio;
+      targetPelvisX = Math.cos(phase) * (running ? 0.022 : 0.03);
+      targetPelvisYaw = Math.sin(phase) * (running ? 0.12 : 0.085);
+      targetPelvisRoll = Math.cos(phase) * (running ? 0.06 : 0.048);
+      // Natural shoulder counter-rotation opposite to pelvis
+      targetTorsoYaw = -targetPelvisYaw * 1.48;
+      targetTorsoRoll = -targetPelvisRoll * 0.68;
+      targetTorsoPitch = running ? 0.16 : 0.065;
     } else if (isSitting) {
       targetBodyY = -0.165;
-      targetPitch = isTyping ? 0.1 : 0.03;
+      targetTorsoPitch = isTyping ? 0.11 : 0.035;
+      targetTorsoRoll = Math.sin(t * 1.3) * 0.015;
     } else if (isCelebrating) {
-      targetBodyY = Math.abs(Math.sin(t * 5.5)) * 0.09;
+      targetBodyY = Math.abs(Math.sin(t * 5.6)) * 0.085;
+      targetTorsoYaw = Math.sin(t * 3.0) * 0.08;
+    } else if (isTalking) {
+      targetTorsoYaw = Math.sin(t * 1.9) * 0.06;
+      targetTorsoPitch = 0.025 + Math.sin(t * 2.6) * 0.018;
     }
 
     if (bodyRef.current) {
       bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, targetBodyY, blend);
-      bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, targetPitch, blend);
+    }
+    if (pelvisRef.current) {
+      pelvisRef.current.position.x = THREE.MathUtils.lerp(pelvisRef.current.position.x, targetPelvisX, blend);
+      pelvisRef.current.rotation.y = THREE.MathUtils.lerp(pelvisRef.current.rotation.y, targetPelvisYaw, blend);
+      pelvisRef.current.rotation.z = THREE.MathUtils.lerp(pelvisRef.current.rotation.z, targetPelvisRoll, blend);
+    }
+    if (torsoRef.current) {
+      torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetTorsoPitch, blend);
+      torsoRef.current.rotation.y = THREE.MathUtils.lerp(torsoRef.current.rotation.y, targetTorsoYaw, blend);
+      torsoRef.current.rotation.z = THREE.MathUtils.lerp(torsoRef.current.rotation.z, targetTorsoRoll, blend);
     }
 
-    // ── Legs & Knees (stride / sit cleanly on chair cushion / stand flush at y = 0) ──
-    if (leftLegRef.current && rightLegRef.current && leftKneeRef.current && rightKneeRef.current) {
+    // ── Legs: Hip -> Knee -> Ankle (Heel-Strike -> Flat Stance -> Toe Push-Off) ──
+    if (
+      leftLegRef.current &&
+      rightLegRef.current &&
+      leftKneeRef.current &&
+      rightKneeRef.current &&
+      leftAnkleRef.current &&
+      rightAnkleRef.current
+    ) {
       let lHip = 0;
       let rHip = 0;
       let lKnee = 0;
       let rKnee = 0;
+      let lAnkle = 0;
+      let rAnkle = 0;
       if (walking) {
-        const freq = running ? 13 : 9.2;
-        const amp = running ? 0.72 : 0.5;
-        lHip = Math.sin(t * freq) * amp;
-        rHip = -lHip;
-        lKnee = Math.max(0, -lHip * 0.65);
-        rKnee = Math.max(0, -rHip * 0.65);
+        const stride = running ? 0.68 : 0.48;
+        const kneeAmp = running ? 0.98 : 0.72;
+        const lp = phase;
+        const rp = phase + Math.PI;
+        lHip = -Math.sin(lp) * stride;
+        rHip = -Math.sin(rp) * stride;
+        lKnee = Math.max(0.04, Math.sin(lp - 0.68) * kneeAmp) + Math.max(0, Math.sin(lp * 2) * 0.12);
+        rKnee = Math.max(0.04, Math.sin(rp - 0.68) * kneeAmp) + Math.max(0, Math.sin(rp * 2) * 0.12);
+        // Dorsiflex (toes up) on heel strike forward, plantarflex (toes down) on push-off
+        lAnkle = -Math.cos(lp) * (running ? 0.28 : 0.2);
+        rAnkle = -Math.cos(rp) * (running ? 0.28 : 0.2);
       } else if (isSitting) {
         lHip = -1.42;
         rHip = -1.42;
@@ -204,64 +265,96 @@ export default function StylizedBot3D({
       rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, rHip, blend);
       leftKneeRef.current.rotation.x = THREE.MathUtils.lerp(leftKneeRef.current.rotation.x, lKnee, blend);
       rightKneeRef.current.rotation.x = THREE.MathUtils.lerp(rightKneeRef.current.rotation.x, rKnee, blend);
+      leftAnkleRef.current.rotation.x = THREE.MathUtils.lerp(leftAnkleRef.current.rotation.x, lAnkle, blend);
+      rightAnkleRef.current.rotation.x = THREE.MathUtils.lerp(rightAnkleRef.current.rotation.x, rAnkle, blend);
     }
 
-    // ── Arms (typing, seated rest, speaking gestures, waving, walking, relaxed A-pose) ──
-    if (leftArmRef.current && rightArmRef.current) {
+    // ── Arms: Shoulder -> Elbow (Overlapping Action Pendulum, Natural Typing & Talking!) ──
+    if (leftArmRef.current && rightArmRef.current && leftElbowRef.current && rightElbowRef.current) {
       let lX = 0;
       let rX = 0;
-      let lZ = 0.2;
-      let rZ = -0.2;
+      let lZ = 0.14;
+      let rZ = -0.14;
+      let lElb = -0.16;
+      let rElb = -0.16;
       if (walking) {
-        const freq = running ? 13 : 9.2;
-        const amp = running ? 0.65 : 0.42;
-        lX = -Math.sin(t * freq) * amp;
-        rX = -lX;
+        const armAmp = running ? 0.64 : 0.44;
+        const elbowBase = running ? 0.88 : 0.34;
+        const elbowLag = running ? 0.42 : 0.32;
+        lX = Math.sin(phase) * armAmp;
+        rX = Math.sin(phase + Math.PI) * armAmp;
+        lElb = -elbowBase - Math.max(0, -Math.sin(phase - 0.5)) * elbowLag;
+        rElb = -elbowBase - Math.max(0, -Math.sin(phase + Math.PI - 0.5)) * elbowLag;
+        lZ = 0.16;
+        rZ = -0.16;
       } else if (isTyping) {
-        lX = -1.12 + Math.sin(t * 14) * 0.08;
-        rX = -1.12 + Math.cos(t * 14.5) * 0.08;
-        lZ = 0.08;
-        rZ = -0.08;
+        // Real seated typing posture: slight upper-arm forward + deep bent elbows over keyboard!
+        lX = -0.34 + Math.sin(t * 11) * 0.04;
+        rX = -0.34 + Math.cos(t * 11.6) * 0.04;
+        lElb = -1.06 + Math.sin(t * 16) * 0.09;
+        rElb = -1.06 + Math.cos(t * 15.5) * 0.09;
+        lZ = 0.1;
+        rZ = -0.1;
       } else if (isSitting) {
-        lX = -0.78 + Math.sin(t * 1.4) * 0.03;
-        rX = -0.78 + Math.cos(t * 1.5) * 0.03;
+        // Relaxed audience/desk rest with naturally bent elbows near lap
+        lX = -0.22 + Math.sin(t * 1.4) * 0.02;
+        rX = -0.22 + Math.cos(t * 1.5) * 0.02;
+        lElb = -0.92;
+        rElb = -0.92;
         lZ = 0.14;
         rZ = -0.14;
       } else if (isTalking) {
-        lX = -0.42 + Math.sin(t * 3.6) * 0.2;
-        rX = -0.58 + Math.cos(t * 4.1) * 0.22;
-        lZ = 0.24 + Math.sin(t * 2.4) * 0.07;
-        rZ = -0.24 - Math.cos(t * 2.7) * 0.07;
+        // Expressive human speech gestures driven mainly from elbows with phase lag
+        lX = -0.26 + Math.sin(t * 3.1) * 0.14;
+        rX = -0.38 + Math.cos(t * 3.6) * 0.18;
+        lElb = -0.68 - Math.abs(Math.sin(t * 3.4 - 0.4)) * 0.4;
+        rElb = -0.78 - Math.abs(Math.cos(t * 3.8 - 0.4)) * 0.42;
+        lZ = 0.22 + Math.sin(t * 2.2) * 0.06;
+        rZ = -0.22 - Math.cos(t * 2.5) * 0.06;
       } else if (isCelebrating) {
-        lX = -2.3 + Math.sin(t * 6.5) * 0.22;
-        rX = -2.3 + Math.cos(t * 6.5) * 0.22;
-        lZ = 0.35;
-        rZ = -0.35;
+        lX = -2.2 + Math.sin(t * 6.5) * 0.18;
+        rX = -2.2 + Math.cos(t * 6.5) * 0.18;
+        lElb = -0.32;
+        rElb = -0.32;
+        lZ = 0.34;
+        rZ = -0.34;
       } else if (isAlert) {
-        rX = -1.65 + Math.sin(t * 4) * 0.14;
-        rZ = -0.28;
+        rX = -1.45 + Math.sin(t * 4) * 0.1;
+        rElb = -0.58 + Math.sin(t * 5) * 0.14;
+        rZ = -0.26;
       } else if (isWorking) {
-        lX = Math.sin(t * 1.8) * 0.05;
-        rX = -Math.sin(t * 1.8) * 0.05;
+        lX = Math.sin(t * 1.6) * 0.03;
+        rX = -Math.sin(t * 1.6) * 0.03;
+        lElb = -0.18;
+        rElb = -0.18;
       }
       leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, lX, blend);
       rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, rX, blend);
       leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, lZ, blend);
       rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, rZ, blend);
+      leftElbowRef.current.rotation.x = THREE.MathUtils.lerp(leftElbowRef.current.rotation.x, lElb, blend);
+      rightElbowRef.current.rotation.x = THREE.MathUtils.lerp(rightElbowRef.current.rotation.x, rElb, blend);
     }
 
-    // ── Micro Head Tracking, Smooth Hinge-Lid Blinking & Talking Mouth (skipped at far LOD) ──
+    // ── Head Counter-Stabilization, Eye-Contact Tracking, Hinge Blink & Talk Mouth ──
     if (highDetail) {
       if (headRef.current) {
-        const nod = isTalking ? Math.sin(t * 4.2) * 0.06 : isTyping ? 0.12 : Math.sin(t * 1.1) * 0.02;
-        const tilt = isTalking ? Math.cos(t * 2.6) * 0.05 : Math.sin(t * 0.9) * 0.022;
-        const lookY = lookYawRef && !walking && !isTyping ? THREE.MathUtils.clamp(lookYawRef.current, -0.52, 0.52) : 0;
+        const nod = isTalking
+          ? Math.sin(t * 4.2) * 0.06
+          : isTyping
+            ? 0.1
+            : walking
+              ? -0.025 + Math.cos(phase * 2) * 0.02
+              : Math.sin(t * 1.1) * 0.02;
+        const stabYaw = walking ? -targetTorsoYaw * 0.56 : 0;
+        const stabRoll = walking ? -targetPelvisRoll * 0.38 : Math.sin(t * 0.9) * 0.02;
+        const lookY = lookYawRef && !walking && !isTyping ? THREE.MathUtils.clamp(lookYawRef.current, -0.52, 0.52) : stabYaw;
         headRef.current.rotation.x = THREE.MathUtils.lerp(headRef.current.rotation.x, nod, blend);
         headRef.current.rotation.y = THREE.MathUtils.lerp(headRef.current.rotation.y, lookY, blend);
-        headRef.current.rotation.z = THREE.MathUtils.lerp(headRef.current.rotation.z, tilt, blend);
+        headRef.current.rotation.z = THREE.MathUtils.lerp(headRef.current.rotation.z, isTalking ? Math.cos(t * 2.4) * 0.045 : stabRoll, blend);
       }
-      const phase = t % 4.1;
-      const blink = phase > 3.92 ? Math.sin(((phase - 3.92) / 0.18) * Math.PI) : 0;
+      const blinkPhase = t % 4.1;
+      const blink = blinkPhase > 3.92 ? Math.sin(((blinkPhase - 3.92) / 0.18) * Math.PI) : 0;
       const lidRot = -Math.PI * 0.52 + blink * 2.05;
       if (leftLidRef.current && rightLidRef.current) {
         leftLidRef.current.rotation.x = lidRot;
@@ -585,65 +678,74 @@ export default function StylizedBot3D({
   return (
     <group ref={rootRef} scale={[config.width_scale, config.height_scale, config.width_scale]}>
       <group ref={bodyRef}>
-        {/* ── LEGS (Hip pivot -> Knee pivot -> Rugged Boots/Sneakers at y = 0!) ── */}
-        {([-1, 1] as const).map((side) => (
-          <group
-            key={side}
-            ref={side === 1 ? leftLegRef : rightLegRef}
-            position={[side * 0.115, 0.64, 0]}
-          >
-            {/* Upper thigh / cargo jogger */}
-            <mesh position={[0, -0.15, 0]}>
-              <cylinderGeometry args={[0.098, 0.086, 0.28, 14]} />
-              <meshStandardMaterial color={pantsColor} roughness={0.84} />
-            </mesh>
-            {/* Side cargo thigh pocket */}
-            <mesh position={[side * 0.092, -0.16, 0]}>
-              <boxGeometry args={[0.028, 0.13, 0.096]} />
-              <meshStandardMaterial color={isUtility ? "#11151C" : pantsColor} roughness={0.86} />
-            </mesh>
-            {/* Knee pivot */}
-            <group ref={side === 1 ? leftKneeRef : rightKneeRef} position={[0, -0.28, 0]}>
+        {/* ── PELVIS ROOT (sway, axial twist & obliquity cascade naturally to legs and spine!) ── */}
+        <group ref={pelvisRef} position={[0, 0.64, 0]}>
+          {/* ── LEGS (Hip -> Knee -> Ankle -> Rugged Boots/Sneakers flush at world y = 0) ── */}
+          {([-1, 1] as const).map((side) => (
+            <group
+              key={side}
+              ref={side === 1 ? leftLegRef : rightLegRef}
+              position={[side * 0.115, 0, 0]}
+            >
+              {/* Upper thigh / cargo jogger */}
               <mesh position={[0, -0.145, 0]}>
-                <cylinderGeometry args={[0.082, 0.068, 0.27, 14]} />
+                <cylinderGeometry args={[0.098, 0.086, 0.29, 14]} />
                 <meshStandardMaterial color={pantsColor} roughness={0.84} />
               </mesh>
-              {/* Rugged lace-up boot / studio sneaker (bottom flush at y = -0.36 -> world y = 0!) */}
-              <group position={[0, -0.295, 0.042]}>
-                <mesh position={[0, -0.042, 0.01]}>
-                  <boxGeometry args={[0.14, 0.044, 0.24]} />
-                  <meshStandardMaterial color={isUtility ? "#1B3F59" : "#F1F5F9"} roughness={0.62} />
+              {/* Side cargo thigh pocket */}
+              <mesh position={[side * 0.092, -0.15, 0]}>
+                <boxGeometry args={[0.028, 0.13, 0.096]} />
+                <meshStandardMaterial color={isUtility ? "#11151C" : pantsColor} roughness={0.86} />
+              </mesh>
+              {/* Rounded knee cap joint + Knee pivot */}
+              <group ref={side === 1 ? leftKneeRef : rightKneeRef} position={[0, -0.28, 0]}>
+                <mesh>
+                  <sphereGeometry args={[0.082, 12, 10]} />
+                  <meshStandardMaterial color={pantsColor} roughness={0.84} />
                 </mesh>
-                <mesh position={[0, 0.012, -0.012]}>
-                  <boxGeometry args={[0.132, 0.095, 0.175]} />
-                  <meshStandardMaterial color={shoeColor} roughness={0.6} />
+                <mesh position={[0, -0.145, 0]}>
+                  <cylinderGeometry args={[0.082, 0.068, 0.28, 14]} />
+                  <meshStandardMaterial color={pantsColor} roughness={0.84} />
                 </mesh>
-                <mesh position={[0, -0.008, 0.075]} scale={[1.0, 0.68, 1.1]}>
-                  <sphereGeometry args={[0.068, 12, 10]} />
-                  <meshStandardMaterial color={shoeColor} roughness={0.56} />
-                </mesh>
-                {/* Boot lace ridges */}
-                <mesh position={[0, 0.036, 0.04]} rotation={[0.35, 0, 0]}>
-                  <boxGeometry args={[0.072, 0.012, 0.016]} />
-                  <meshStandardMaterial color={isUtility ? "#0F172A" : "#FFFFFF"} />
-                </mesh>
-                <mesh position={[0, 0.018, 0.068]} rotation={[0.35, 0, 0]}>
-                  <boxGeometry args={[0.072, 0.012, 0.016]} />
-                  <meshStandardMaterial color={isUtility ? "#0F172A" : "#FFFFFF"} />
-                </mesh>
+                {/* Ankle pivot for realistic heel-strike -> flat -> toe push-off roll */}
+                <group ref={side === 1 ? leftAnkleRef : rightAnkleRef} position={[0, -0.295, 0]}>
+                  <group position={[0, 0, 0.042]}>
+                    <mesh position={[0, -0.042, 0.01]}>
+                      <boxGeometry args={[0.14, 0.044, 0.24]} />
+                      <meshStandardMaterial color={isUtility ? "#1B3F59" : "#F1F5F9"} roughness={0.62} />
+                    </mesh>
+                    <mesh position={[0, 0.012, -0.012]}>
+                      <boxGeometry args={[0.132, 0.095, 0.175]} />
+                      <meshStandardMaterial color={shoeColor} roughness={0.6} />
+                    </mesh>
+                    <mesh position={[0, -0.008, 0.075]} scale={[1.0, 0.68, 1.1]}>
+                      <sphereGeometry args={[0.068, 12, 10]} />
+                      <meshStandardMaterial color={shoeColor} roughness={0.56} />
+                    </mesh>
+                    <mesh position={[0, 0.036, 0.04]} rotation={[0.35, 0, 0]}>
+                      <boxGeometry args={[0.072, 0.012, 0.016]} />
+                      <meshStandardMaterial color={isUtility ? "#0F172A" : "#FFFFFF"} />
+                    </mesh>
+                    <mesh position={[0, 0.018, 0.068]} rotation={[0.35, 0, 0]}>
+                      <boxGeometry args={[0.072, 0.012, 0.016]} />
+                      <meshStandardMaterial color={isUtility ? "#0F172A" : "#FFFFFF"} />
+                    </mesh>
+                  </group>
+                </group>
               </group>
             </group>
-          </group>
-        ))}
+          ))}
 
-        {/* ── PELVIS / WAIST ── */}
-        <mesh position={[0, 0.65, 0]}>
-          <cylinderGeometry args={[0.185, 0.198, 0.15, 18]} />
-          <meshStandardMaterial color={pantsColor} roughness={0.84} />
-        </mesh>
+          {/* ── PELVIS / WAIST ── */}
+          <mesh position={[0, 0.01, 0]}>
+            <cylinderGeometry args={[0.185, 0.198, 0.15, 18]} />
+            <meshStandardMaterial color={pantsColor} roughness={0.84} />
+          </mesh>
 
-        {/* ── TORSO & TAILORED OUTFIT LAYERS ── */}
-        <group position={[0, 0.9, 0]}>
+          {/* ── UPPER TORSO / SPINE (counter-rotates opposite pelvis!) ── */}
+          <group ref={torsoRef} position={[0, 0.06, 0]}>
+            {/* ── TORSO & TAILORED OUTFIT LAYERS ── */}
+            <group position={[0, 0.2, 0]}>
           {/* Inner shirt / cobalt hoodie / blouse */}
           <mesh>
             <cylinderGeometry args={[0.168, 0.188, 0.42, 20]} />
@@ -746,60 +848,67 @@ export default function StylizedBot3D({
           )}
         </group>
 
-        {/* ── ARMS (Rounded Shoulders + Sleeves + Copper Cuffs for Tech Explorer + Hands) ── */}
+        {/* ── ARMS (Shoulder -> Elbow -> Forearm -> Hand for real bent-elbow gait, typing & speech!) ── */}
         {([-1, 1] as const).map((side) => (
           <group
             key={side}
             ref={side === 1 ? leftArmRef : rightArmRef}
-            position={[side * 0.242, 1.045, 0]}
+            position={[side * 0.242, 0.345, 0]}
           >
             {/* Rounded shoulder deltoid cap */}
-            <mesh position={[0, 0.0, 0]}>
+            <mesh position={[0, 0, 0]}>
               <sphereGeometry args={[0.072, 14, 12]} />
               <meshStandardMaterial color={config.outfit_color} roughness={0.76} />
             </mesh>
-            {/* Rolled jacket sleeve */}
+            {/* Rolled jacket upper sleeve */}
             <mesh position={[0, -0.095, 0]}>
-              <cylinderGeometry args={[0.064, 0.072, 0.21, 14]} />
+              <cylinderGeometry args={[0.064, 0.072, 0.2, 14]} />
               <meshStandardMaterial color={config.outfit_color} roughness={0.76} />
             </mesh>
             {/* Cuff accent */}
-            <mesh position={[0, -0.2, 0]}>
-              <cylinderGeometry args={[0.075, 0.075, 0.024, 14]} />
+            <mesh position={[0, -0.196, 0]}>
+              <cylinderGeometry args={[0.074, 0.074, 0.024, 14]} />
               <meshStandardMaterial color={config.accent_color} roughness={0.5} />
             </mesh>
-            {/* Forearm skin */}
-            <mesh position={[0, -0.295, 0]}>
-              <capsuleGeometry args={[0.044, 0.15, 6, 12]} />
-              <meshStandardMaterial color={config.skin_tone} roughness={0.58} />
-            </mesh>
-            {/* Reference chunky copper/bronze wrist cuffs */}
-            {isUtility && (
-              <mesh position={[0, -0.34, 0]}>
-                <cylinderGeometry args={[0.056, 0.056, 0.054, 14]} />
-                <meshStandardMaterial color="#B86B35" roughness={0.35} metalness={0.72} />
+            {/* Articulated elbow pivot */}
+            <group ref={side === 1 ? leftElbowRef : rightElbowRef} position={[0, -0.206, 0]}>
+              <mesh>
+                <sphereGeometry args={[0.048, 12, 10]} />
+                <meshStandardMaterial color={config.skin_tone} roughness={0.58} />
               </mesh>
-            )}
-            {/* Hand + thumb */}
-            <mesh position={[0, -0.415, 0.004]} scale={[0.92, 1.12, 0.68]}>
-              <sphereGeometry args={[0.052, 12, 10]} />
-              <meshStandardMaterial color={config.skin_tone} roughness={0.58} />
-            </mesh>
-            <mesh position={[-side * 0.036, -0.4, 0.026]} rotation={[0, 0, side * 0.65]}>
-              <capsuleGeometry args={[0.013, 0.028, 5, 8]} />
-              <meshStandardMaterial color={config.skin_tone} roughness={0.58} />
-            </mesh>
+              {/* Forearm skin */}
+              <mesh position={[0, -0.09, 0]}>
+                <capsuleGeometry args={[0.042, 0.14, 6, 12]} />
+                <meshStandardMaterial color={config.skin_tone} roughness={0.58} />
+              </mesh>
+              {/* Reference chunky copper/bronze wrist cuffs */}
+              {isUtility && (
+                <mesh position={[0, -0.135, 0]}>
+                  <cylinderGeometry args={[0.056, 0.056, 0.054, 14]} />
+                  <meshStandardMaterial color="#B86B35" roughness={0.35} metalness={0.72} />
+                </mesh>
+              )}
+              {/* Hand + thumb */}
+              <mesh position={[0, -0.21, 0.004]} scale={[0.92, 1.12, 0.68]}>
+                <sphereGeometry args={[0.052, 12, 10]} />
+                <meshStandardMaterial color={config.skin_tone} roughness={0.58} />
+              </mesh>
+              <mesh position={[-side * 0.036, -0.195, 0.026]} rotation={[0, 0, side * 0.65]}>
+                <capsuleGeometry args={[0.013, 0.028, 5, 8]} />
+                <meshStandardMaterial color={config.skin_tone} roughness={0.58} />
+              </mesh>
+            </group>
           </group>
         ))}
 
         {/* Neck */}
-        <mesh position={[0, 1.15, 0]}>
+        <mesh position={[0, 0.45, 0]}>
           <cylinderGeometry args={[0.064, 0.074, 0.12, 14]} />
           <meshStandardMaterial color={config.skin_tone} roughness={0.58} />
         </mesh>
 
         {/* ── EXPRESSIVE HEAD, FACE, HAIR & ACCESSORIES ── */}
-        <group ref={headRef} position={[0, 1.375, 0]}>
+        <group ref={headRef} position={[0, 0.675, 0]}>
           <mesh scale={[1.03, 1.0, 0.96]}>
             <sphereGeometry args={[0.228, 26, 22]} />
             <meshStandardMaterial color={config.skin_tone} roughness={0.55} />
@@ -869,6 +978,8 @@ export default function StylizedBot3D({
 
           {renderHair()}
           {renderAccessory()}
+        </group>
+          </group>
         </group>
       </group>
     </group>

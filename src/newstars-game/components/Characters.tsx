@@ -119,19 +119,32 @@ export function AgentCharacter({
     lastGoalRef.current = gk;
     const distToGoal = Math.hypot(goalX - curPos.current.x, goalZ - curPos.current.z);
     if (overrideGoal) {
-      // Stagger entrance right outside the Presentation south doorway so all 13 file down the aisle swiftly
       if (overrideGoal.rush && distToGoal > 5.5) {
-        const entryX = -11 + ((seed % 5) - 2) * 0.36;
-        const entryZ = 26.6 + (seed % 6) * 0.38;
-        curPos.current.set(entryX, 0, entryZ);
-        // Walk straight up the wide center aisle before turning onto the assigned row/stage
-        const aisleZ = overrideGoal.seated ? overrideGoal.z + 0.56 : 21.85;
-        pathRef.current = [
-          [-11 + (overrideGoal.x < -11 ? -0.35 : 0.35), Math.max(aisleZ, 23.8)],
-          [-11 + (overrideGoal.x < -11 ? -0.35 : 0.35), aisleZ],
-          [goalX, aisleZ],
-          [goalX, goalZ],
-        ];
+        if (overrideGoal.z > 12) {
+          // Presentation Room: stagger outside south doorway & file straight up the wide center aisle
+          const entryX = -11 + ((seed % 5) - 2) * 0.36;
+          const entryZ = 26.6 + (seed % 6) * 0.38;
+          curPos.current.set(entryX, 0, entryZ);
+          const aisleZ = overrideGoal.seated ? overrideGoal.z + 0.56 : 21.85;
+          pathRef.current = [
+            [-11 + (overrideGoal.x < -11 ? -0.35 : 0.35), Math.max(aisleZ, 23.8)],
+            [-11 + (overrideGoal.x < -11 ? -0.35 : 0.35), aisleZ],
+            [goalX, aisleZ],
+            [goalX, goalZ],
+          ];
+        } else {
+          // Conference Hall: stagger outside south doorway & walk cleanly around the round table perimeter (r = 2.75)
+          const entryX = ((seed % 5) - 2) * 0.34;
+          const entryZ = 2.85 + (seed % 4) * 0.42;
+          curPos.current.set(entryX, 0, entryZ);
+          const targetAng = Math.atan2(goalX, goalZ + 2);
+          const sideSign = targetAng >= 0 ? 1 : -1;
+          const midAng = sideSign * Math.min(Math.abs(targetAng), Math.PI * 0.55);
+          pathRef.current = [
+            [Math.sin(midAng) * 2.85, -2 + Math.cos(midAng) * 2.85],
+            [goalX, goalZ],
+          ];
+        }
       } else {
         pathRef.current = [[goalX, goalZ]];
       }
@@ -289,6 +302,7 @@ export function AgentCharacter({
       sittingAtDesk={isSeated && !overrideGoal?.seated}
       audienceSeated={isSeated && Boolean(overrideGoal?.seated)}
       lookYawRef={lookYawRef}
+      speedRef={speedRef}
       seed={seed}
     />
   );

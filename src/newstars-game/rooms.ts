@@ -203,6 +203,8 @@ export const WALL_COLLIDERS: WallAABB[] = OFFICE_ROOMS.flatMap((r) => {
   ];
 });
 
+const CONF_TABLE = { x: 0, z: -2, r: 1.92 };
+
 function hitsAnyWall(x: number, z: number, radius: number): boolean {
   const obstacles = [...WALL_COLLIDERS, ...PRES_BENCH_COLLIDERS];
   for (const w of obstacles) {
@@ -212,6 +214,10 @@ function hitsAnyWall(x: number, z: number, radius: number): boolean {
     const dz = z - nearZ;
     if (dx * dx + dz * dz < radius * radius) return true;
   }
+  const cdx = x - CONF_TABLE.x;
+  const cdz = z - CONF_TABLE.z;
+  const minR = CONF_TABLE.r + radius;
+  if (cdx * cdx + cdz * cdz < minR * minR) return true;
   return false;
 }
 
@@ -240,18 +246,42 @@ export function resolveWallCollision(
     rz = clampedZ;
   }
 
-  // Final push-out safety pass in case a jump/teleport started near a wall
-  for (const w of WALL_COLLIDERS) {
+  // Final push-out safety pass (handles both edge overlap AND being strictly inside any obstacle)
+  const obstacles = [...WALL_COLLIDERS, ...PRES_BENCH_COLLIDERS];
+  for (const w of obstacles) {
     const nearX = Math.max(w.minX, Math.min(rx, w.maxX));
     const nearZ = Math.max(w.minZ, Math.min(rz, w.maxZ));
     const dx = rx - nearX;
     const dz = rz - nearZ;
     const distSq = dx * dx + dz * dz;
-    if (distSq > 0 && distSq < radius * radius) {
+    if (distSq === 0) {
+      // Strictly inside box (e.g. just stood up from a sofa or teleported) — exit via nearest face
+      const dLeft = rx - w.minX;
+      const dRight = w.maxX - rx;
+      const dTop = rz - w.minZ;
+      const dBottom = w.maxZ - rz;
+      const minD = Math.min(dLeft, dRight, dTop, dBottom);
+      if (minD === dBottom) rz = w.maxZ + radius + 0.02;
+      else if (minD === dTop) rz = w.minZ - radius - 0.02;
+      else if (minD === dLeft) rx = w.minX - radius - 0.02;
+      else rx = w.maxX + radius + 0.02;
+    } else if (distSq < radius * radius) {
       const dist = Math.sqrt(distSq);
       rx += (dx / dist) * (radius - dist);
       rz += (dz / dist) * (radius - dist);
     }
+  }
+
+  // Round Conference table radial push-out safety pass
+  const cdx = rx - CONF_TABLE.x;
+  const cdz = rz - CONF_TABLE.z;
+  const cDist = Math.hypot(cdx, cdz);
+  const cMin = CONF_TABLE.r + radius;
+  if (cDist < cMin) {
+    const ux = cDist > 0.001 ? cdx / cDist : 0;
+    const uz = cDist > 0.001 ? cdz / cDist : 1;
+    rx = CONF_TABLE.x + ux * (cMin + 0.01);
+    rz = CONF_TABLE.z + uz * (cMin + 0.01);
   }
 
   return [

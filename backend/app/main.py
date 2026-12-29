@@ -137,6 +137,19 @@ class PresentationAskRequest(BaseModel):
     meeting_id: str = Field(default="", max_length=64)
 
 
+class ConferenceDebateRequest(BaseModel):
+    topic: str = Field(default="MVP Scope", max_length=320)
+    mode: str = Field(default="debate", max_length=32)
+
+
+class ConferenceDecisionRequest(BaseModel):
+    title: str = Field(min_length=2, max_length=200)
+    rationale: str = Field(default="", max_length=600)
+    owner_key: str = Field(default="ceo", max_length=48)
+    create_task: bool = False
+    meeting_id: str = Field(default="", max_length=64)
+
+
 class ContactInquiryRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     email: str = Field(min_length=5, max_length=255)
@@ -1684,6 +1697,317 @@ async def ask_presentation_query(
         "role": speaker_role,
         "answer": answer,
         "provider": provider_used,
+    }
+
+
+@app.post("/api/projects/{project_id}/conference/debate")
+@limiter.limit("12/minute")
+async def run_conference_debate(
+    request: Request,
+    project_id: str,
+    body: ConferenceDebateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Runs an interactive 5-lead Conference Hall roundtable debate with concrete proposed decisions."""
+    project = get_owned_project(project_id, user, db)
+    topic = body.topic.strip() or "MVP Scope"
+    participants = ["ceo", "cofounder", "ba", "researcher", "architect"]
+    agents = {
+        a.agent_key: a
+        for a in db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key.in_(participants)).all()
+    }
+    reflections = build_reflections(db, project.id)
+    summary_hint = "; ".join(reflections[:2])
+
+    def fallback_debate() -> dict:
+        idea = (project.idea_text or project.tagline or project.name)[:120]
+        return {
+            "summary": f"Leadership debated '{topic}' for {project.name} and converged on a lean, verified rollout.",
+            "action_items": [
+                f"Capture acceptance criteria for '{topic[:60]}' with Sakthi.",
+                "Confirm modular architecture boundaries and data model with Boopathi.",
+                "Validate demand and pricing assumptions with Sunil Kumar.",
+            ],
+            "proposed_decisions": [
+                {
+                    "title": f"Lock lean v1 scope for {topic[:60]}",
+                    "rationale": "Ship the core user value first and defer secondary options to v2.",
+                    "owner_key": "ba",
+                },
+                {
+                    "title": "Keep FastAPI + PostgreSQL modular architecture",
+                    "rationale": "Zero vendor lock-in with clean API boundaries and automated QA checks.",
+                    "owner_key": "architect",
+                },
+                {
+                    "title": "Validate top 3 buyer objections before launch",
+                    "rationale": f"Ground positioning around {idea or 'real customer pain'}.",
+                    "owner_key": "researcher",
+                },
+            ],
+            "turns": [
+                {"agent_key": "researcher", "stance": "Market Evidence", "statement": f"On '{topic}', buyers care most about speed to value — let's prove one clear win before expanding."},
+                {"agent_key": "ba", "stance": "Lean Scope", "statement": "Building on Sunil's point, I'd cut non-essential settings for v1 so Sakthi's backlog stays crisp and testable."},
+                {"agent_key": "architect", "stance": "Modular Design", "statement": "Agreed with Sakthi — keeping FastAPI + PostgreSQL modular lets us add v2 features later without a rewrite."},
+                {"agent_key": "cofounder", "stance": "Founder Focus", "statement": "I love that balance. Fast validation protects our runway while Boopathi keeps technical quality rock solid."},
+                {"agent_key": "ceo", "stance": "Tie-Breaker", "statement": f"Great debate, team. Let's lock the lean v1 decision on '{topic}' and start moving straight into execution."},
+            ],
+        }
+
+    parsed, provider_used = await llm_provider.complete_json(
+        system_prompt=(
+            "You run a sharp, realistic 5-lead Conference Hall roundtable debate where leads RESPOND TO EACH OTHER by name.\n"
+            "Participants: ceo (Siva), cofounder (Sarika), ba (Sakthi), researcher (Sunil Kumar), architect (Boopathi).\n"
+            "Respond ONLY with JSON:\n"
+            '{"summary": str, "action_items": [str, str, str], '
+            '"proposed_decisions": [{"title": str, "rationale": str, "owner_key": "ceo|cofounder|ba|researcher|architect"}], '
+            '"turns": [{"agent_key": str, "stance": str, "statement": str}, ...]} — exactly 5 concise turns + 3 proposed_decisions.'
+        ),
+        user_prompt=(
+            f"Project: {project.name} | Stage: {project.current_stage} | v{project.current_version}\n"
+            f"Idea: {(project.idea_text or project.tagline or '')[:320]}\n"
+            f"Reflections: {summary_hint}\n"
+            f"Mode: {body.mode} | Debate Topic: {topic}"
+        ),
+        fallback_factory=fallback_debate,
+        tier="fast",
+        agent_key="ceo",
+    )
+
+    fb = fallback_debate()
+    turns_raw = parsed.get("turns") if isinstance(parsed.get("turns"), list) and parsed.get("turns") else fb["turns"]
+    raw_decisions = (
+        parsed.get("proposed_decisions")
+        if isinstance(parsed.get("proposed_decisions"), list) and parsed.get("proposed_decisions")
+        else fb["proposed_decisions"]
+    )
+    proposed_decisions = [
+        {
+            "title": str(d.get("title") or "")[:160],
+            "rationale": str(d.get("rationale") or "")[:360],
+            "owner_key": str(d.get("owner_key") or "ceo") if str(d.get("owner_key") or "ceo") in ("ceo", "cofounder", "ba", "researcher", "architect", "designer", "frontend", "backend", "database", "ai_eng", "qa", "security", "devops") else "ceo",
+        }
+        for d in raw_decisions[:4]
+        if isinstance(d, dict) and str(d.get("title") or "").strip()
+    ]
+    action_items = [str(x)[:200] for x in (parsed.get("action_items") or fb["action_items"])[:5]]
+    summary = str(parsed.get("summary") or fb["summary"])[:420]
+
+    meeting = Meeting(
+        project_id=project.id,
+        meeting_type="CONFERENCE_DEBATE",
+        title=f"Roundtable: {topic[:120]}",
+        room_key="conference",
+        status="COMPLETED",
+        questions=proposed_decisions,
+        summary=summary,
+        action_items=action_items,
+    )
+    db.add(meeting)
+    db.commit()
+    db.refresh(meeting)
+
+    saved_turns = []
+    for item in turns_raw[:6]:
+        ak = str(item.get("agent_key") or "ceo")
+        ag = agents.get(ak)
+        speaker = ag.name if ag else ak.upper()
+        role = ag.role_title if ag else "Lead"
+        stance = str(item.get("stance") or "Perspective")[:36]
+        statement = str(item.get("statement") or "").strip()
+        if not statement:
+            continue
+        db.add(
+            MeetingTranscript(
+                meeting_id=meeting.id,
+                speaker=speaker,
+                speaker_role=f"{role} · {stance}",
+                content=statement,
+            )
+        )
+        saved_turns.append(
+            {"agent_key": ak, "speaker": speaker, "role": role, "stance": stance, "statement": statement}
+        )
+    db.commit()
+
+    await emit_event(
+        db,
+        project.id,
+        "agent.progress",
+        f"Conference roundtable debated '{topic[:80]}' ({len(saved_turns)} leads).",
+        agent_key="ceo",
+        stage=project.current_stage,
+        payload={"meeting_id": meeting.id},
+    )
+    return {
+        "meeting_id": meeting.id,
+        "topic": topic,
+        "provider": provider_used,
+        "summary": summary,
+        "action_items": action_items,
+        "proposed_decisions": proposed_decisions,
+        "turns": saved_turns,
+    }
+
+
+@app.post("/api/projects/{project_id}/conference/decision")
+@limiter.limit("20/minute")
+async def lock_conference_decision(
+    request: Request,
+    project_id: str,
+    body: ConferenceDecisionRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Persists a founder-approved decision from the Conference Hall and optionally assigns a real AgentTask."""
+    project = get_owned_project(project_id, user, db)
+    owner_ag = (
+        db.query(AIAgent)
+        .filter(AIAgent.project_id == project.id, AIAgent.agent_key == body.owner_key)
+        .first()
+    ) or db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key == "ceo").first()
+    owner_key = owner_ag.agent_key if owner_ag else "ceo"
+    owner_name = owner_ag.name if owner_ag else "Siva"
+
+    decision = UserDecision(
+        project_id=project.id,
+        user_id=user.id,
+        decision_type="CONFERENCE_DECISION",
+        status="APPROVED",
+        notes=body.rationale.strip(),
+        payload={
+            "title": body.title.strip(),
+            "owner_key": owner_key,
+            "owner_name": owner_name,
+            "meeting_id": body.meeting_id,
+        },
+    )
+    db.add(decision)
+
+    created_task = None
+    if body.create_task:
+        task = AgentTask(
+            project_id=project.id,
+            agent_key=owner_key,
+            stage=project.current_stage,
+            title=body.title.strip()[:220],
+            description=body.rationale.strip() or "Assigned directly during Conference Hall roundtable.",
+            status="PENDING",
+            input_payload={"source": "conference_hall", "meeting_id": body.meeting_id},
+        )
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+        db.refresh(decision)
+        created_task = {
+            "id": task.id,
+            "agent_key": task.agent_key,
+            "title": task.title,
+            "status": task.status,
+        }
+    else:
+        db.commit()
+        db.refresh(decision)
+
+    if body.meeting_id:
+        meeting = db.query(Meeting).filter(Meeting.id == body.meeting_id, Meeting.project_id == project.id).first()
+        if meeting:
+            tag = "[Decision + Task]" if body.create_task else "[Decision Locked]"
+            db.add(
+                MeetingTranscript(
+                    meeting_id=meeting.id,
+                    speaker=user.name,
+                    speaker_role="founder",
+                    content=f"{tag} {body.title.strip()} — Owner: {owner_name}. {body.rationale.strip()}",
+                )
+            )
+            db.commit()
+
+    await emit_event(
+        db,
+        project.id,
+        "handoff.executed" if body.create_task else "decision.recorded",
+        f"Decision locked: '{body.title.strip()[:80]}' (Owner: {owner_name}).",
+        agent_key="ceo",
+        stage=project.current_stage,
+        payload={"lead": "ceo", "reviewer": owner_key, "task_created": body.create_task},
+    )
+    return {
+        "decision": {
+            "id": decision.id,
+            "title": body.title.strip(),
+            "rationale": decision.notes,
+            "owner_key": owner_key,
+            "owner_name": owner_name,
+            "task_created": body.create_task,
+            "created_at": decision.created_at.isoformat() if decision.created_at else "",
+        },
+        "task": created_task,
+        "owner_key": owner_key,
+        "owner_name": owner_name,
+    }
+
+
+@app.get("/api/projects/{project_id}/conference/latest")
+def get_latest_conference(
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Returns the latest Conference Hall roundtable so founders can resume seamlessly."""
+    project = get_owned_project(project_id, user, db)
+    meeting = (
+        db.query(Meeting)
+        .filter(Meeting.project_id == project.id, Meeting.meeting_type.in_(["CONFERENCE_DEBATE", "STANDUP"]))
+        .order_by(Meeting.created_at.desc())
+        .first()
+    )
+    decisions = (
+        db.query(UserDecision)
+        .filter(UserDecision.project_id == project.id, UserDecision.decision_type == "CONFERENCE_DECISION")
+        .order_by(UserDecision.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    locked = [
+        {
+            "id": d.id,
+            "title": str((d.payload or {}).get("title") or d.notes[:80] or "Decision"),
+            "rationale": d.notes or "",
+            "owner_key": str((d.payload or {}).get("owner_key") or "ceo"),
+            "owner_name": str((d.payload or {}).get("owner_name") or "Siva"),
+            "created_at": d.created_at.isoformat() if d.created_at else "",
+        }
+        for d in decisions
+    ]
+    if not meeting:
+        return {"meeting": None, "locked_decisions": locked}
+
+    rows = (
+        db.query(MeetingTranscript)
+        .filter(MeetingTranscript.meeting_id == meeting.id)
+        .order_by(MeetingTranscript.created_at.asc())
+        .all()
+    )
+    return {
+        "meeting": {
+            "meeting_id": meeting.id,
+            "title": meeting.title,
+            "summary": meeting.summary,
+            "action_items": meeting.action_items or [],
+            "proposed_decisions": meeting.questions if isinstance(meeting.questions, list) else [],
+            "transcript": [
+                {
+                    "id": r.id,
+                    "speaker": r.speaker,
+                    "speaker_role": r.speaker_role,
+                    "content": r.content,
+                }
+                for r in rows
+            ],
+        },
+        "locked_decisions": locked,
     }
 
 

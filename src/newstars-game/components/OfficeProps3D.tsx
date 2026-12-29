@@ -97,6 +97,8 @@ function CoffeeTable({ position }: { position: [number, number, number] }) {
 interface OfficeProps3DProps {
   rooms: RoomSpec[];
   seatedSeatId?: string | null;
+  conferenceSpeakerSeatId?: string | null;
+  conferenceSpeakerColor?: string;
   onSeatClick?: (seat: SeatSpec) => void;
 }
 
@@ -104,7 +106,13 @@ interface OfficeProps3DProps {
  * Lived-in interior furniture & decor placed safely in perimeter/lounge zones
  * so they never block workstations, doorways, or A* corridor paths.
  */
-export default function OfficeProps3D({ rooms, seatedSeatId = null, onSeatClick }: OfficeProps3DProps) {
+export default function OfficeProps3D({
+  rooms,
+  seatedSeatId = null,
+  conferenceSpeakerSeatId = null,
+  conferenceSpeakerColor = "#22D3EE",
+  onSeatClick,
+}: OfficeProps3DProps) {
   const [hoveredSeatId, setHoveredSeatId] = useState<string | null>(null);
   const conferenceSeats = SEAT_DEFS.filter((s) => s.roomKey === "conference");
   const presentationSeats = SEAT_DEFS.filter((s) => s.roomKey === "presentation");
@@ -138,7 +146,7 @@ export default function OfficeProps3D({ rooms, seatedSeatId = null, onSeatClick 
               </>
             )}
 
-            {/* Stylish inward-facing clickable chairs around the round holographic Conference table */}
+            {/* Stylish inward-facing clickable chairs + table mics/tablets/glasses around the holographic Conference table */}
             {r.isConference && (
               <group>
                 {conferenceSeats.map((seat) => {
@@ -146,57 +154,95 @@ export default function OfficeProps3D({ rooms, seatedSeatId = null, onSeatClick 
                   const lz = seat.pos[2] - cz;
                   const isActive = seatedSeatId === seat.id;
                   const isHover = hoveredSeatId === seat.id;
+                  const isSpeaking = conferenceSpeakerSeatId === seat.id;
+                  // Table prop position neatly aligned inward at radius 1.44m on tabletop (y = 0.52m)
+                  const scaleIn = 1.44 / Math.hypot(lx, lz);
+                  const tx = lx * scaleIn;
+                  const tz = lz * scaleIn;
                   return (
-                    <group
-                      key={seat.id}
-                      position={[lx, 0, lz]}
-                      rotation={[0, seat.yaw, 0]}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSeatClick?.(seat);
-                      }}
-                      onPointerOver={(e) => {
-                        e.stopPropagation();
-                        setHoveredSeatId(seat.id);
-                        document.body.style.cursor = "pointer";
-                      }}
-                      onPointerOut={() => {
-                        setHoveredSeatId((prev) => (prev === seat.id ? null : prev));
-                        document.body.style.cursor = "";
-                      }}
-                    >
-                      {/* Cushion seat */}
-                      <mesh position={[0, 0.34, 0]}>
-                        <cylinderGeometry args={[0.26, 0.24, 0.08, 14]} />
-                        <meshStandardMaterial
-                          color={isActive ? "#0891B2" : isHover ? "#4F46E5" : "#312E81"}
-                          emissive={isActive ? "#22D3EE" : isHover ? "#818CF8" : "#000000"}
-                          emissiveIntensity={isActive ? 0.35 : isHover ? 0.25 : 0}
-                          roughness={0.62}
-                        />
-                      </mesh>
-                      {/* Pedestal leg */}
-                      <mesh position={[0, 0.17, 0]}>
-                        <cylinderGeometry args={[0.04, 0.08, 0.34, 8]} />
-                        <meshStandardMaterial color="#18181B" roughness={0.4} metalness={0.8} />
-                      </mesh>
-                      {/* Backrest oriented behind the avatar (-Z local) so avatar always faces inward */}
-                      <mesh position={[0, 0.56, -0.22]}>
-                        <boxGeometry args={[0.42, 0.36, 0.06]} />
-                        <meshStandardMaterial
-                          color={isActive ? "#06B6D4" : isHover ? "#6366F1" : "#4338CA"}
-                          roughness={0.62}
-                        />
-                      </mesh>
-                      {/* Subtle seat indicator floor ring on hover / active */}
-                      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]}>
-                        <ringGeometry args={[0.31, 0.4, 24]} />
-                        <meshBasicMaterial
-                          color={isActive ? "#22D3EE" : "#A78BFA"}
-                          transparent
-                          opacity={isActive ? 0.9 : isHover ? 0.72 : 0.22}
-                        />
-                      </mesh>
+                    <group key={seat.id}>
+                      {/* Individual tabletop workstation kit: tablet slate, mic with live LED & glass tumbler */}
+                      <group position={[tx, 0.52, tz]} rotation={[0, seat.yaw, 0]}>
+                        {/* Sleek angled tablet / slate */}
+                        <mesh position={[0, 0.014, 0.02]} rotation={[-0.22, 0, 0]}>
+                          <boxGeometry args={[0.3, 0.014, 0.21]} />
+                          <meshStandardMaterial color="#111827" roughness={0.32} metalness={0.78} />
+                        </mesh>
+                        <mesh position={[0, 0.024, 0.02]} rotation={[-0.22 - Math.PI / 2, 0, 0]}>
+                          <planeGeometry args={[0.26, 0.17]} />
+                          <meshBasicMaterial color={isSpeaking ? conferenceSpeakerColor : "#38BDF8"} transparent opacity={isSpeaking ? 0.85 : 0.28} />
+                        </mesh>
+                        {/* Mini conference mic pod */}
+                        <mesh position={[0.22, 0.018, 0.1]}>
+                          <cylinderGeometry args={[0.042, 0.05, 0.028, 12]} />
+                          <meshStandardMaterial color="#18181B" roughness={0.4} metalness={0.8} />
+                        </mesh>
+                        <mesh position={[0.22, 0.035, 0.1]} rotation={[-Math.PI / 2, 0, 0]}>
+                          <ringGeometry args={[0.024, 0.038, 14]} />
+                          <meshBasicMaterial color={isSpeaking ? conferenceSpeakerColor : "#64748B"} />
+                        </mesh>
+                        <mesh position={[0.22, 0.095, 0.075]} rotation={[-0.36, 0, 0]}>
+                          <cylinderGeometry args={[0.006, 0.008, 0.13, 8]} />
+                          <meshStandardMaterial color="#09090B" metalness={0.85} roughness={0.25} />
+                        </mesh>
+                        {/* Glass water tumbler */}
+                        <mesh position={[-0.22, 0.05, 0.06]}>
+                          <cylinderGeometry args={[0.032, 0.028, 0.09, 12]} />
+                          <meshStandardMaterial color="#BAE6FD" transparent opacity={0.46} roughness={0.1} metalness={0.2} />
+                        </mesh>
+                      </group>
+
+                      {/* Clickable chair */}
+                      <group
+                        position={[lx, 0, lz]}
+                        rotation={[0, seat.yaw, 0]}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSeatClick?.(seat);
+                        }}
+                        onPointerOver={(e) => {
+                          e.stopPropagation();
+                          setHoveredSeatId(seat.id);
+                          document.body.style.cursor = "pointer";
+                        }}
+                        onPointerOut={() => {
+                          setHoveredSeatId((prev) => (prev === seat.id ? null : prev));
+                          document.body.style.cursor = "";
+                        }}
+                      >
+                        {/* Cushion seat */}
+                        <mesh position={[0, 0.34, 0]}>
+                          <cylinderGeometry args={[0.26, 0.24, 0.08, 14]} />
+                          <meshStandardMaterial
+                            color={isActive ? "#0891B2" : isHover ? "#4F46E5" : "#312E81"}
+                            emissive={isActive ? "#22D3EE" : isSpeaking ? conferenceSpeakerColor : isHover ? "#818CF8" : "#000000"}
+                            emissiveIntensity={isActive || isSpeaking ? 0.38 : isHover ? 0.25 : 0}
+                            roughness={0.62}
+                          />
+                        </mesh>
+                        {/* Pedestal leg */}
+                        <mesh position={[0, 0.17, 0]}>
+                          <cylinderGeometry args={[0.04, 0.08, 0.34, 8]} />
+                          <meshStandardMaterial color="#18181B" roughness={0.4} metalness={0.8} />
+                        </mesh>
+                        {/* Backrest oriented behind the avatar (-Z local) so avatar always faces inward */}
+                        <mesh position={[0, 0.56, -0.22]}>
+                          <boxGeometry args={[0.42, 0.36, 0.06]} />
+                          <meshStandardMaterial
+                            color={isActive ? "#06B6D4" : isHover ? "#6366F1" : "#4338CA"}
+                            roughness={0.62}
+                          />
+                        </mesh>
+                        {/* Subtle seat indicator floor ring (or glowing spotlight halo when speaking!) */}
+                        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]}>
+                          <ringGeometry args={[isSpeaking ? 0.36 : 0.31, isSpeaking ? 0.54 : 0.4, 28]} />
+                          <meshBasicMaterial
+                            color={isSpeaking ? conferenceSpeakerColor : isActive ? "#22D3EE" : "#A78BFA"}
+                            transparent
+                            opacity={isSpeaking ? 0.95 : isActive ? 0.9 : isHover ? 0.72 : 0.22}
+                          />
+                        </mesh>
+                      </group>
                     </group>
                   );
                 })}

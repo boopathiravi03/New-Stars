@@ -324,6 +324,62 @@ export const gameApi = {
       body: JSON.stringify(payload),
     }),
 
+  runConferenceDebate: (projectId: string, topic: string, mode: "debate" | "roundtable" = "debate") =>
+    req<{
+      meeting_id: string;
+      topic: string;
+      provider: string;
+      summary: string;
+      action_items: string[];
+      proposed_decisions: { title: string; rationale: string; owner_key: string }[];
+      turns: { agent_key: string; speaker: string; role: string; stance: string; statement: string }[];
+    }>(`/api/projects/${projectId}/conference/debate`, {
+      method: "POST",
+      body: JSON.stringify({ topic, mode }),
+    }),
+
+  lockConferenceDecision: (
+    projectId: string,
+    payload: { title: string; rationale?: string; owner_key: string; create_task?: boolean; meeting_id?: string }
+  ) =>
+    req<{
+      decision: {
+        id: string;
+        title: string;
+        rationale: string;
+        owner_key: string;
+        owner_name: string;
+        task_created: boolean;
+        created_at: string;
+      };
+      task: { id: string; agent_key: string; title: string; status: string } | null;
+      owner_key: string;
+      owner_name: string;
+    }>(`/api/projects/${projectId}/conference/decision`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getLatestConference: (projectId: string) =>
+    req<{
+      meeting: {
+        meeting_id: string;
+        title: string;
+        summary: string;
+        action_items: string[];
+        proposed_decisions: { title: string; rationale: string; owner_key: string }[];
+        transcript: { id: string; speaker: string; speaker_role: string; content: string }[];
+      } | null;
+      locked_decisions: {
+        id: string;
+        title: string;
+        rationale: string;
+        owner_key: string;
+        owner_name: string;
+        created_at: string;
+      }[];
+    }>(`/api/projects/${projectId}/conference/latest`),
+
   getWorkspacePreview: (projectId: string) =>
     req<{
       project_id: string;

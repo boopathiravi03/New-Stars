@@ -1,5 +1,5 @@
 import { Component, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Eye, Gamepad2, LayoutDashboard, LogOut, Map, Play, Plus, Radio, X } from "lucide-react";
+import { ArrowLeft, Eye, Gamepad2, LayoutDashboard, LogOut, Map, Play, Plus, Radio, Users, X } from "lucide-react";
 import { Link } from "../router";
 import {
   clearAuth,
@@ -13,6 +13,7 @@ import AgentChatDrawer from "../newstars-game/components/AgentChatDrawer";
 import ApprovalGateCard from "../newstars-game/components/ApprovalGateCard";
 import CharacterStudioModal from "../newstars-game/components/CharacterStudioModal";
 import ConferenceCinemaModal from "../newstars-game/components/ConferenceCinemaModal";
+import ConferenceRoundtableModal from "../newstars-game/components/ConferenceRoundtableModal";
 import ControlCenter from "../newstars-game/components/ControlCenter";
 import MobileTouchControls from "../newstars-game/components/MobileTouchControls";
 import Office2DFallback from "../newstars-game/components/Office2DFallback";
@@ -55,8 +56,13 @@ export default function AnimationGame() {
   const [presentationZooming, setPresentationZooming] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
   const [presentationSpeakerKey, setPresentationSpeakerKey] = useState("ceo");
+  const [askStartConference, setAskStartConference] = useState(false);
+  const [conferenceGathering, setConferenceGathering] = useState(false);
+  const [conferenceOpen, setConferenceOpen] = useState(false);
+  const [conferenceSpeakerKey, setConferenceSpeakerKey] = useState("ceo");
   const [handRaised, setHandRaised] = useState(false);
   const zoomTimerRef = useRef<number>(0);
+  const confTimerRef = useRef<number>(0);
   const [nearbyAgent, setNearbyAgent] = useState<AgentInfo | null>(null);
   const [handoffBeams, setHandoffBeams] = useState<HandoffBeamEvent[]>([]);
   const [currentRoom, setCurrentRoom] = useState<RoomSpec | null>(OFFICE_ROOMS[0]);
@@ -137,10 +143,13 @@ export default function AnimationGame() {
 
   const handleStandUp = useCallback(() => {
     window.clearTimeout(zoomTimerRef.current);
+    window.clearTimeout(confTimerRef.current);
     setSeatedSeat(null);
     setAskStartPresentation(false);
+    setAskStartConference(false);
     setPresentationGathering(false);
     setPresentationZooming(false);
+    setConferenceGathering(false);
     setHandRaised(false);
   }, []);
 
@@ -148,10 +157,11 @@ export default function AnimationGame() {
     setSeatedSeat((prev) => {
       if (prev?.id === seat.id) {
         setAskStartPresentation(false);
+        setAskStartConference(false);
         return null;
       }
-      // Only prompt to launch the movie presentation inside the Presentation room
       setAskStartPresentation(seat.roomKey === "presentation");
+      setAskStartConference(seat.roomKey === "conference");
       return seat;
     });
     setHandRaised(false);
@@ -172,11 +182,51 @@ export default function AnimationGame() {
       if (preferred) {
         setSeatedSeat(preferred);
         setAskStartPresentation(roomKey === "presentation");
+        setAskStartConference(roomKey === "conference");
         setMouseLookLocked(false);
       }
     },
     [seatedSeat, handleStandUp]
   );
+
+  const openRoundtableNow = useCallback(() => {
+    window.clearTimeout(confTimerRef.current);
+    setConferenceGathering(false);
+    setConferenceOpen(true);
+  }, []);
+
+  const startConferenceRoundtable = useCallback(() => {
+    const confSeats = SEAT_DEFS.filter((s) => s.roomKey === "conference");
+    const seat = seatedSeat?.roomKey === "conference" ? seatedSeat : confSeats[1] || confSeats[0];
+    if (seat) setSeatedSeat(seat);
+    setAskStartConference(false);
+    setAskStartPresentation(false);
+    setSelectedAgent(null);
+    setStudioAgent(null);
+    setHubOpen(false);
+    setMouseLookLocked(false);
+    setHandRaised(false);
+    setConferenceSpeakerKey("ceo");
+    window.clearTimeout(confTimerRef.current);
+    setConferenceGathering(true);
+    confTimerRef.current = window.setTimeout(() => {
+      openRoundtableNow();
+    }, 2400);
+  }, [seatedSeat, openRoundtableNow]);
+
+  const spawnDecisionHandoff = useCallback((ownerKey: string) => {
+    const beam: HandoffBeamEvent = {
+      id: `conf-${Date.now()}-${ownerKey}`,
+      fromKey: "ceo",
+      toKey: ownerKey,
+      color: "#22D3EE",
+      createdAt: Date.now(),
+    };
+    setHandoffBeams((prev) => [...prev.slice(-6), beam]);
+    window.setTimeout(() => {
+      setHandoffBeams((prev) => prev.filter((b) => b.id !== beam.id));
+    }, 4500);
+  }, []);
 
   const beginMovieZoom = useCallback(() => {
     window.clearTimeout(zoomTimerRef.current);
@@ -211,18 +261,24 @@ export default function AnimationGame() {
   useEffect(() => {
     return () => {
       window.clearTimeout(zoomTimerRef.current);
+      window.clearTimeout(confTimerRef.current);
     };
   }, []);
 
-  // [F] shortcut to sit down / stand up, [Enter] to confirm presentation prompt in Presentation room
+  // [F] shortcut to sit down / stand up, [Enter] to confirm Presentation or Conference Roundtable prompt
   useEffect(() => {
     const onSitKey = (e: KeyboardEvent) => {
-      if (presentationOpen || presentationZooming || mode !== "play") return;
+      if (presentationOpen || presentationZooming || conferenceOpen || conferenceGathering || mode !== "play") return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "Enter" && askStartPresentation && seatedSeat?.roomKey === "presentation") {
         e.preventDefault();
         startRoomPresentation();
+        return;
+      }
+      if (e.key === "Enter" && askStartConference && seatedSeat?.roomKey === "conference") {
+        e.preventDefault();
+        startConferenceRoundtable();
         return;
       }
       if (e.key.toLowerCase() === "f" && (currentRoom?.key === "conference" || currentRoom?.key === "presentation")) {
@@ -232,7 +288,20 @@ export default function AnimationGame() {
     };
     window.addEventListener("keydown", onSitKey);
     return () => window.removeEventListener("keydown", onSitKey);
-  }, [presentationOpen, presentationZooming, mode, currentRoom, askStartPresentation, seatedSeat, toggleSitInRoom, startRoomPresentation]);
+  }, [
+    presentationOpen,
+    presentationZooming,
+    conferenceOpen,
+    conferenceGathering,
+    mode,
+    currentRoom,
+    askStartPresentation,
+    askStartConference,
+    seatedSeat,
+    toggleSitInRoom,
+    startRoomPresentation,
+    startConferenceRoundtable,
+  ]);
 
   // Release pointer lock automatically whenever opening a chat drawer so user can type & click freely
   const openAgentChat = (ag: AgentInfo | null) => {
@@ -770,6 +839,9 @@ export default function AnimationGame() {
                     presentationActive={presentationOpen}
                     presentationZooming={presentationZooming}
                     presentationSpeakerKey={presentationSpeakerKey}
+                    conferenceGathering={conferenceGathering}
+                    conferenceActive={conferenceOpen}
+                    conferenceSpeakerKey={conferenceSpeakerKey}
                     onMouseLookChange={setMouseLookLocked}
                     onSelectAgent={(ag) => openAgentChat(ag)}
                     onNearbyAgentChange={setNearbyAgent}
@@ -910,6 +982,30 @@ export default function AnimationGame() {
                     >
                       {seatedSeat ? "[F] Stand Up" : "[F] Sit Down"}
                     </button>
+                    {currentRoom?.key === "conference" && (
+                      <button
+                        type="button"
+                        onClick={startConferenceRoundtable}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.3rem",
+                          padding: "0.4rem 0.78rem",
+                          borderRadius: "5px",
+                          background: "linear-gradient(90deg, #A855F7, #06B6D4)",
+                          color: "#FFFFFF",
+                          fontSize: "0.6rem",
+                          fontWeight: 900,
+                          letterSpacing: "0.06em",
+                          textTransform: "uppercase",
+                          boxShadow: "0 0 14px rgba(168, 85, 247, 0.4)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <Users size={11} />
+                        <span>Open Roundtable</span>
+                      </button>
+                    )}
                     {currentRoom?.key === "presentation" && (
                       <button
                         type="button"
@@ -1160,6 +1256,155 @@ export default function AnimationGame() {
               />
             )}
 
+            {/* Seated Confirmation Prompt inside the Conference Hall */}
+            {askStartConference && seatedSeat?.roomKey === "conference" && !conferenceOpen && !conferenceGathering && (
+              <div
+                role="dialog"
+                aria-label="Convene Leadership Roundtable Confirmation"
+                className="nsg-prompt-pop"
+                style={{
+                  position: "absolute",
+                  bottom: "80px",
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  maxWidth: "470px",
+                  width: "calc(100% - 2rem)",
+                  background: "rgba(10, 12, 22, 0.94)",
+                  border: "1.5px solid #C084FC",
+                  borderRadius: "12px",
+                  padding: "0.95rem 1.2rem",
+                  boxShadow: "0 18px 50px rgba(0,0,0,0.65)",
+                  backdropFilter: "blur(14px)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "1rem",
+                  flexWrap: "wrap",
+                  zIndex: 35,
+                }}
+              >
+                <div style={{ minWidth: "180px", flex: 1 }}>
+                  <div style={{ fontSize: "0.58rem", fontWeight: 900, letterSpacing: "0.16em", textTransform: "uppercase", color: "#D8B4FE" }}>
+                    Conference Hall · {seatedSeat.label}
+                  </div>
+                  <div style={{ fontSize: "0.92rem", fontWeight: 800, color: "#FFFFFF", marginTop: "2px" }}>
+                    Convene leadership roundtable?
+                  </div>
+                  <div style={{ fontSize: "0.7rem", color: "#CBD5E1", marginTop: "2px" }}>
+                    Bring 5 core leads around the table to debate, answer discovery &amp; lock decisions.
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: "0.45rem", flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={startConferenceRoundtable}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.35rem",
+                      padding: "0.5rem 0.9rem",
+                      borderRadius: "7px",
+                      background: "linear-gradient(90deg, #A855F7, #06B6D4)",
+                      color: "#FFFFFF",
+                      fontSize: "0.68rem",
+                      fontWeight: 900,
+                      letterSpacing: "0.05em",
+                      textTransform: "uppercase",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Users size={12} />
+                    <span>Yes, Gather Team</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAskStartConference(false)}
+                    style={{
+                      padding: "0.5rem 0.72rem",
+                      borderRadius: "7px",
+                      border: "1px solid rgba(255,255,255,0.2)",
+                      background: "rgba(255,255,255,0.06)",
+                      color: "#E4E4E7",
+                      fontSize: "0.68rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Just Sit
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Leadership Gathering Overlay */}
+            {conferenceGathering && (
+              <div
+                style={{
+                  position: "absolute",
+                  bottom: "82px",
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  padding: "0.62rem 1.15rem",
+                  borderRadius: "999px",
+                  background: "rgba(10, 12, 22, 0.92)",
+                  border: "1.5px solid rgba(192, 132, 252, 0.65)",
+                  boxShadow: "0 14px 40px rgba(0,0,0,0.6)",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.75rem",
+                  zIndex: 48,
+                }}
+              >
+                <span style={{ fontSize: "0.72rem", fontWeight: 800, color: "#E9D5FF", letterSpacing: "0.1em", textTransform: "uppercase", whiteSpace: "nowrap" }}>
+                  Core leads pulling up chairs…
+                </span>
+                <button
+                  type="button"
+                  onClick={openRoundtableNow}
+                  style={{
+                    padding: "0.28rem 0.65rem",
+                    borderRadius: "999px",
+                    background: "rgba(168, 85, 247, 0.25)",
+                    border: "1px solid #C084FC",
+                    color: "#FFFFFF",
+                    fontSize: "0.6rem",
+                    fontWeight: 800,
+                    textTransform: "uppercase",
+                    cursor: "pointer",
+                  }}
+                >
+                  Skip →
+                </button>
+              </div>
+            )}
+
+            {/* Interactive Face-to-Face Conference Hall Roundtable Modal */}
+            {conferenceOpen && (
+              <ConferenceRoundtableModal
+                projectId={snapshot.project.id}
+                projectName={snapshot.project.name}
+                seatLabel={seatedSeat?.roomKey === "conference" ? seatedSeat.label : "Conference Seat 2"}
+                agents={snapshot.agents}
+                openDiscoveryMeeting={
+                  snapshot.meetings.find((m) => m.meeting_type === "FIRST_MEETING" && m.status === "OPEN") || null
+                }
+                onSpeakerChange={setConferenceSpeakerKey}
+                onDecisionHandoff={(ownerKey) => {
+                  spawnDecisionHandoff(ownerKey);
+                  void refreshProjectNow();
+                }}
+                onDiscoverySubmitted={() => void refreshProjectNow()}
+                onClose={() => {
+                  window.clearTimeout(confTimerRef.current);
+                  setConferenceGathering(false);
+                  setConferenceOpen(false);
+                  setAskStartConference(false);
+                  setSeatedSeat(null);
+                  void refreshProjectNow();
+                }}
+              />
+            )}
+
             {/* Seated Confirmation Prompt inside the Product Presentation Room */}
             {askStartPresentation && seatedSeat?.roomKey === "presentation" && !presentationOpen && !presentationZooming && (
               <div
@@ -1368,7 +1613,7 @@ export default function AnimationGame() {
             />
 
             {/* Touch Controls (visible only on mobile/tablet/coarse-pointer devices) */}
-            {view3D && !selectedAgent && !studioAgent && !presentationGathering && !presentationOpen && !presentationZooming && (
+            {view3D && !selectedAgent && !studioAgent && !presentationGathering && !presentationOpen && !presentationZooming && !conferenceGathering && !conferenceOpen && (
               <MobileTouchControls
                 virtualKeysRef={virtualKeysRef}
                 nearbyAgent={nearbyAgent}

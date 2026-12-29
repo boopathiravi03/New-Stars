@@ -110,14 +110,23 @@ function makeEyeTexture(): THREE.CanvasTexture {
  * - Animated walk cycle, idle breathing, gentle arm swing & blinking eyelids (feet flush at y = 0)
  */
 export default function BoyAvatar3D({ movingRef, seated = false, handRaised = false }: BoyAvatar3DProps) {
+  const pelvisRef = useRef<THREE.Group>(null);
   const upperRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
   const leftArmRef = useRef<THREE.Group>(null);
   const rightArmRef = useRef<THREE.Group>(null);
+  const leftElbowRef = useRef<THREE.Group>(null);
+  const rightElbowRef = useRef<THREE.Group>(null);
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
+  const leftKneeRef = useRef<THREE.Group>(null);
+  const rightKneeRef = useRef<THREE.Group>(null);
+  const leftAnkleRef = useRef<THREE.Group>(null);
+  const rightAnkleRef = useRef<THREE.Group>(null);
   const leftLidRef = useRef<THREE.Mesh>(null);
   const rightLidRef = useRef<THREE.Mesh>(null);
+  const gaitPhaseRef = useRef(0);
+  const lastPosRef = useRef<{ x: number; z: number } | null>(null);
 
   const shirtTex = useMemo(() => makeLightningShirtTexture(), []);
   const eyeTex = useMemo(() => makeEyeTexture(), []);
@@ -129,55 +138,148 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
     };
   }, [shirtTex, eyeTex]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const blend = 1 - Math.exp(-11 * dt);
     const t = clock.getElapsedTime();
-    const moving = !seated && movingRef.current.moving;
+    const m = movingRef.current as { x?: number; z?: number; moving: boolean };
+    const moving = !seated && m.moving;
 
-    // Smooth hip-pivoted leg stride or comfortable 90-deg seated bench posture
-    if (leftLegRef.current && rightLegRef.current) {
-      if (seated) {
-        leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, -1.35, 0.2);
-        rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, -1.35, 0.2);
-      } else {
-        const swing = moving ? Math.sin(t * 9.5) * 0.56 : 0;
-        leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, swing, 0.22);
-        rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, -swing, 0.22);
+    // Velocity-matched gait phase integration (eliminates foot sliding & walk-to-stop snaps!)
+    let speed = moving ? 6.5 : 0;
+    if (typeof m.x === "number" && typeof m.z === "number") {
+      if (lastPosRef.current && dt > 0.001) {
+        speed = Math.min(9, Math.hypot(m.x - lastPosRef.current.x, m.z - lastPosRef.current.z) / dt);
       }
+      lastPosRef.current = { x: m.x, z: m.z };
+    }
+    if (moving) {
+      gaitPhaseRef.current += dt * Math.max(2.5, speed) * 1.65;
+    }
+    const phase = gaitPhaseRef.current;
+
+    // Pelvis: vertical Contact->Down->Passing->Up bounce + sway + twist + obliquity
+    let pelvisY = 0.62 + Math.sin(t * 2.1) * 0.009;
+    let pelvisX = 0;
+    let pelvisYaw = 0;
+    let pelvisRoll = 0;
+    let torsoYaw = 0;
+    let torsoRoll = Math.sin(t * 1.2) * 0.01;
+    let torsoPitch = 0;
+    if (moving) {
+      const sr = THREE.MathUtils.clamp(speed / 7.5, 0.45, 1.1);
+      pelvisY = 0.62 + Math.sin(phase * 2) * 0.044 * sr;
+      pelvisX = Math.cos(phase) * 0.028;
+      pelvisYaw = Math.sin(phase) * 0.095;
+      pelvisRoll = Math.cos(phase) * 0.052;
+      torsoYaw = -pelvisYaw * 1.5;
+      torsoRoll = -pelvisRoll * 0.68;
+      torsoPitch = 0.09 * sr;
+    } else if (seated) {
+      pelvisY = 0.62;
+      torsoPitch = 0.03;
+    }
+    if (pelvisRef.current) {
+      pelvisRef.current.position.y = THREE.MathUtils.lerp(pelvisRef.current.position.y, pelvisY, blend);
+      pelvisRef.current.position.x = THREE.MathUtils.lerp(pelvisRef.current.position.x, pelvisX, blend);
+      pelvisRef.current.rotation.y = THREE.MathUtils.lerp(pelvisRef.current.rotation.y, pelvisYaw, blend);
+      pelvisRef.current.rotation.z = THREE.MathUtils.lerp(pelvisRef.current.rotation.z, pelvisRoll, blend);
+    }
+    if (upperRef.current) {
+      upperRef.current.rotation.x = THREE.MathUtils.lerp(upperRef.current.rotation.x, torsoPitch, blend);
+      upperRef.current.rotation.y = THREE.MathUtils.lerp(upperRef.current.rotation.y, torsoYaw, blend);
+      upperRef.current.rotation.z = THREE.MathUtils.lerp(upperRef.current.rotation.z, torsoRoll, blend);
     }
 
-    // Natural opposing arm swing or raised hand when asking a query mid-conference
-    if (leftArmRef.current && rightArmRef.current) {
-      const armSwing = moving ? Math.sin(t * 9.5) * 0.48 : Math.sin(t * 1.8) * 0.04;
-      leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, seated ? -0.35 : -armSwing, 0.2);
-      leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, seated ? 0.16 : 0.24, 0.15);
+    // Articulated Legs: Hip -> Knee -> Ankle (heel strike -> flat -> toe push-off!)
+    if (
+      leftLegRef.current &&
+      rightLegRef.current &&
+      leftKneeRef.current &&
+      rightKneeRef.current &&
+      leftAnkleRef.current &&
+      rightAnkleRef.current
+    ) {
+      let lHip = 0;
+      let rHip = 0;
+      let lKnee = 0;
+      let rKnee = 0;
+      let lAnkle = 0;
+      let rAnkle = 0;
+      if (seated) {
+        lHip = -1.4;
+        rHip = -1.4;
+        lKnee = 1.4;
+        rKnee = 1.4;
+      } else if (moving) {
+        const lp = phase;
+        const rp = phase + Math.PI;
+        lHip = -Math.sin(lp) * 0.56;
+        rHip = -Math.sin(rp) * 0.56;
+        lKnee = Math.max(0.05, Math.sin(lp - 0.68) * 0.85) + Math.max(0, Math.sin(lp * 2) * 0.12);
+        rKnee = Math.max(0.05, Math.sin(rp - 0.68) * 0.85) + Math.max(0, Math.sin(rp * 2) * 0.12);
+        lAnkle = -Math.cos(lp) * 0.24;
+        rAnkle = -Math.cos(rp) * 0.24;
+      }
+      leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, lHip, blend);
+      rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, rHip, blend);
+      leftKneeRef.current.rotation.x = THREE.MathUtils.lerp(leftKneeRef.current.rotation.x, lKnee, blend);
+      rightKneeRef.current.rotation.x = THREE.MathUtils.lerp(rightKneeRef.current.rotation.x, rKnee, blend);
+      leftAnkleRef.current.rotation.x = THREE.MathUtils.lerp(leftAnkleRef.current.rotation.x, lAnkle, blend);
+      rightAnkleRef.current.rotation.x = THREE.MathUtils.lerp(rightAnkleRef.current.rotation.x, rAnkle, blend);
+    }
+
+    // Articulated Arms: Shoulder -> Elbow (natural overlapping swing, seated rest, raised wave!)
+    if (leftArmRef.current && rightArmRef.current && leftElbowRef.current && rightElbowRef.current) {
+      let lX = Math.sin(t * 1.6) * 0.03;
+      let rX = -Math.sin(t * 1.6) * 0.03;
+      let lZ = 0.16;
+      let rZ = -0.16;
+      let lElb = -0.16;
+      let rElb = -0.16;
+      if (moving) {
+        lX = Math.sin(phase) * 0.5;
+        rX = Math.sin(phase + Math.PI) * 0.5;
+        lElb = -0.4 - Math.max(0, -Math.sin(phase - 0.5)) * 0.36;
+        rElb = -0.4 - Math.max(0, -Math.sin(phase + Math.PI - 0.5)) * 0.36;
+        lZ = 0.18;
+        rZ = -0.18;
+      } else if (seated) {
+        lX = -0.22;
+        rX = -0.22;
+        lElb = -0.9;
+        rElb = -0.9;
+        lZ = 0.14;
+        rZ = -0.14;
+      }
       if (handRaised) {
         const wave = Math.sin(t * 5.2) * 0.12;
-        rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, -2.65, 0.18);
-        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, -0.22 + wave, 0.18);
-      } else {
-        rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, seated ? -0.35 : armSwing, 0.2);
-        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, seated ? -0.16 : -0.24, 0.15);
+        rX = -2.45;
+        rZ = -0.22 + wave;
+        rElb = -0.36 + Math.cos(t * 5.2) * 0.14;
       }
+      leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, lX, blend);
+      rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, rX, blend);
+      leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, lZ, blend);
+      rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, rZ, blend);
+      leftElbowRef.current.rotation.x = THREE.MathUtils.lerp(leftElbowRef.current.rotation.x, lElb, blend);
+      rightElbowRef.current.rotation.x = THREE.MathUtils.lerp(rightElbowRef.current.rotation.x, rElb, blend);
     }
 
-    // Energetic walk bounce / gentle idle breathing / lower hip offset when seated
-    if (upperRef.current) {
-      const bob = moving ? Math.abs(Math.sin(t * 9.5)) * 0.045 : Math.sin(t * 2.1) * 0.012;
-      upperRef.current.position.y = THREE.MathUtils.lerp(upperRef.current.position.y, bob, 0.25);
-    }
-
-    // Subtle expressive head tilt
+    // Head stabilizes cleanly counter to torso twist & pelvis roll
     if (headRef.current) {
-      headRef.current.rotation.z = Math.sin(t * 1.4) * 0.03;
-      headRef.current.rotation.x = moving ? 0.04 : Math.sin(t * 1.1) * 0.02;
+      headRef.current.rotation.y = THREE.MathUtils.lerp(headRef.current.rotation.y, moving ? -torsoYaw * 0.55 : 0, blend);
+      headRef.current.rotation.z = THREE.MathUtils.lerp(headRef.current.rotation.z, moving ? -pelvisRoll * 0.36 : Math.sin(t * 1.4) * 0.025, blend);
+      headRef.current.rotation.x = THREE.MathUtils.lerp(headRef.current.rotation.x, moving ? -0.04 : Math.sin(t * 1.1) * 0.018, blend);
     }
 
-    // Natural periodic eye blink (~every 3.8s)
-    const phase = t % 3.8;
-    const blinkScale = phase > 3.62 ? Math.sin(((phase - 3.62) / 0.18) * Math.PI) : 0;
+    // Smooth hinge-pivoted hemisphere eyelid blink (zero floating seam!)
+    const bPhase = t % 3.8;
+    const blink = bPhase > 3.62 ? Math.sin(((bPhase - 3.62) / 0.18) * Math.PI) : 0;
+    const lidRot = -Math.PI * 0.52 + blink * 2.05;
     if (leftLidRef.current && rightLidRef.current) {
-      leftLidRef.current.scale.y = 0.08 + blinkScale * 1.15;
-      rightLidRef.current.scale.y = 0.08 + blinkScale * 1.15;
+      leftLidRef.current.rotation.x = lidRot;
+      rightLidRef.current.rotation.x = lidRot;
     }
   });
 
@@ -192,9 +294,14 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
   const sockWhite = "#E5E7EB";
   const maroon = "#6E1E2C";
 
-  // Helper to keep legs symmetrical (side = -1 right leg, +1 left leg in character's local +Z forward coords)
-  const renderLeg = (side: -1 | 1, ref: React.RefObject<THREE.Group | null>) => (
-    <group ref={ref} position={[side * 0.112, 0.62, 0]}>
+  // Helper to keep legs articulated (hip -> knee -> ankle) & symmetrical
+  const renderLeg = (
+    side: -1 | 1,
+    hipRef: React.RefObject<THREE.Group | null>,
+    kneeRef: React.RefObject<THREE.Group | null>,
+    ankleRef: React.RefObject<THREE.Group | null>
+  ) => (
+    <group ref={hipRef} position={[side * 0.112, 0, 0]}>
       {/* Cargo short leg */}
       <mesh position={[0, -0.115, 0]}>
         <cylinderGeometry args={[0.106, 0.098, 0.24, 16]} />
@@ -215,63 +322,82 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
         <meshStandardMaterial color={khaki} roughness={0.82} />
       </mesh>
 
-      {/* Bare leg skin */}
-      <mesh position={[0, -0.32, 0]}>
-        <capsuleGeometry args={[0.052, 0.12, 6, 12]} />
-        <meshStandardMaterial color={skin} roughness={0.62} />
-      </mesh>
+      {/* Articulated knee pivot */}
+      <group ref={kneeRef} position={[0, -0.255, 0]}>
+        {/* Rounded knee joint sphere */}
+        <mesh>
+          <sphereGeometry args={[0.056, 12, 10]} />
+          <meshStandardMaterial color={skin} roughness={0.62} />
+        </mesh>
+        {/* Bare lower leg skin */}
+        <mesh position={[0, -0.08, 0]}>
+          <capsuleGeometry args={[0.052, 0.11, 6, 12]} />
+          <meshStandardMaterial color={skin} roughness={0.62} />
+        </mesh>
+        {/* White ribbed crew sock */}
+        <mesh position={[0, -0.2, 0]}>
+          <cylinderGeometry args={[0.058, 0.054, 0.135, 14]} />
+          <meshStandardMaterial color={sockWhite} roughness={0.88} />
+        </mesh>
+        <mesh position={[0, -0.135, 0]}>
+          <torusGeometry args={[0.057, 0.008, 8, 16]} />
+          <meshStandardMaterial color="#D1D5DB" roughness={0.85} />
+        </mesh>
 
-      {/* White ribbed crew sock */}
-      <mesh position={[0, -0.455, 0]}>
-        <cylinderGeometry args={[0.058, 0.054, 0.135, 14]} />
-        <meshStandardMaterial color={sockWhite} roughness={0.88} />
-      </mesh>
-      <mesh position={[0, -0.39, 0]}>
-        <torusGeometry args={[0.057, 0.008, 8, 16]} />
-        <meshStandardMaterial color="#D1D5DB" roughness={0.85} />
-      </mesh>
-
-      {/* Maroon & white chunky retro sneaker (sole bottom exactly at y = -0.62 -> world y = 0) */}
-      <group position={[0, -0.562, 0.045]}>
-        {/* Chunky white rubber outsole */}
-        <mesh position={[0, -0.038, 0.01]}>
-          <boxGeometry args={[0.138, 0.04, 0.235]} />
-          <meshStandardMaterial color="#F8FAFC" roughness={0.55} />
-        </mesh>
-        {/* Maroon mid-upper body */}
-        <mesh position={[0, 0.006, -0.018]}>
-          <boxGeometry args={[0.13, 0.072, 0.165]} />
-          <meshStandardMaterial color={maroon} roughness={0.62} />
-        </mesh>
-        {/* White rounded front toe box */}
-        <mesh position={[0, -0.004, 0.078]} scale={[1.0, 0.65, 1.15]}>
-          <sphereGeometry args={[0.066, 14, 12]} />
-          <meshStandardMaterial color="#F1F5F9" roughness={0.48} />
-        </mesh>
-        {/* White ankle collar & dark tongue */}
-        <mesh position={[0, 0.042, -0.045]}>
-          <cylinderGeometry args={[0.058, 0.062, 0.028, 12]} />
-          <meshStandardMaterial color="#F8FAFC" roughness={0.65} />
-        </mesh>
-        <mesh position={[0, 0.044, 0.015]} rotation={[0.45, 0, 0]}>
-          <boxGeometry args={[0.072, 0.048, 0.022]} />
-          <meshStandardMaterial color="#475569" roughness={0.75} />
-        </mesh>
-        {/* White lace bars */}
-        <mesh position={[0, 0.034, 0.038]} rotation={[0.3, 0, 0]}>
-          <boxGeometry args={[0.068, 0.01, 0.014]} />
-          <meshStandardMaterial color="#FFFFFF" roughness={0.5} />
-        </mesh>
-        <mesh position={[0, 0.022, 0.064]} rotation={[0.3, 0, 0]}>
-          <boxGeometry args={[0.066, 0.01, 0.014]} />
-          <meshStandardMaterial color="#FFFFFF" roughness={0.5} />
-        </mesh>
+        {/* Articulated ankle pivot for heel-to-toe roll (sole bottom flush at world y = 0) */}
+        <group ref={ankleRef} position={[0, -0.307, 0]}>
+          <group position={[0, 0, 0.045]}>
+            {/* Chunky white rubber outsole */}
+            <mesh position={[0, -0.038, 0.01]}>
+              <boxGeometry args={[0.138, 0.04, 0.235]} />
+              <meshStandardMaterial color="#F8FAFC" roughness={0.55} />
+            </mesh>
+            {/* Maroon mid-upper body */}
+            <mesh position={[0, 0.006, -0.018]}>
+              <boxGeometry args={[0.13, 0.072, 0.165]} />
+              <meshStandardMaterial color={maroon} roughness={0.62} />
+            </mesh>
+            {/* White rounded front toe box */}
+            <mesh position={[0, -0.004, 0.078]} scale={[1.0, 0.65, 1.15]}>
+              <sphereGeometry args={[0.066, 14, 12]} />
+              <meshStandardMaterial color="#F1F5F9" roughness={0.48} />
+            </mesh>
+            {/* White ankle collar & dark tongue */}
+            <mesh position={[0, 0.042, -0.045]}>
+              <cylinderGeometry args={[0.058, 0.062, 0.028, 12]} />
+              <meshStandardMaterial color="#F8FAFC" roughness={0.65} />
+            </mesh>
+            <mesh position={[0, 0.044, 0.015]} rotation={[0.45, 0, 0]}>
+              <boxGeometry args={[0.072, 0.048, 0.022]} />
+              <meshStandardMaterial color="#475569" roughness={0.75} />
+            </mesh>
+            {/* White lace bars */}
+            <mesh position={[0, 0.034, 0.038]} rotation={[0.3, 0, 0]}>
+              <boxGeometry args={[0.068, 0.01, 0.014]} />
+              <meshStandardMaterial color="#FFFFFF" roughness={0.5} />
+            </mesh>
+            <mesh position={[0, 0.022, 0.064]} rotation={[0.3, 0, 0]}>
+              <boxGeometry args={[0.066, 0.01, 0.014]} />
+              <meshStandardMaterial color="#FFFFFF" roughness={0.5} />
+            </mesh>
+          </group>
+        </group>
       </group>
     </group>
   );
 
-  const renderArm = (side: -1 | 1, ref: React.RefObject<THREE.Group | null>, hasWatch = false) => (
-    <group ref={ref} position={[side * 0.215, 1.03, 0]}>
+  const renderArm = (
+    side: -1 | 1,
+    shoulderRef: React.RefObject<THREE.Group | null>,
+    elbowRef: React.RefObject<THREE.Group | null>,
+    hasWatch = false
+  ) => (
+    <group ref={shoulderRef} position={[side * 0.215, 0.38, 0]}>
+      {/* Rounded deltoid shoulder cap */}
+      <mesh>
+        <sphereGeometry args={[0.064, 14, 12]} />
+        <meshStandardMaterial color="#5CB43E" roughness={0.72} />
+      </mesh>
       {/* Short green t-shirt sleeve */}
       <mesh position={[0, -0.055, 0]}>
         <cylinderGeometry args={[0.064, 0.074, 0.14, 14]} />
@@ -282,82 +408,95 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
         <cylinderGeometry args={[0.074, 0.074, 0.018, 14]} />
         <meshStandardMaterial color={teeTrim} roughness={0.68} />
       </mesh>
-      {/* Skin arm */}
-      <mesh position={[0, -0.255, 0]}>
-        <capsuleGeometry args={[0.044, 0.2, 6, 12]} />
+      {/* Upper skin arm */}
+      <mesh position={[0, -0.165, 0]}>
+        <capsuleGeometry args={[0.045, 0.06, 6, 12]} />
         <meshStandardMaterial color={skin} roughness={0.58} />
       </mesh>
-      {/* Left-wrist smartwatch (green strap + bright lime case matching reference) */}
-      {hasWatch && (
-        <group position={[0, -0.32, 0]}>
-          <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.046, 0.012, 8, 18]} />
-            <meshStandardMaterial color="#2D5F2A" roughness={0.5} />
-          </mesh>
-          <mesh position={[0, 0, 0.046]}>
-            <boxGeometry args={[0.046, 0.052, 0.022]} />
-            <meshStandardMaterial color="#65D13D" roughness={0.32} metalness={0.25} />
-          </mesh>
-          <mesh position={[0, 0, 0.058]}>
-            <boxGeometry args={[0.032, 0.038, 0.004]} />
-            <meshBasicMaterial color="#0F172A" />
-          </mesh>
-        </group>
-      )}
-      {/* Cute hand + tiny thumb */}
-      <mesh position={[0, -0.395, 0.005]} scale={[0.92, 1.15, 0.65]}>
-        <sphereGeometry args={[0.052, 12, 12]} />
-        <meshStandardMaterial color={skin} roughness={0.58} />
-      </mesh>
-      <mesh position={[-side * 0.038, -0.382, 0.025]} rotation={[0, 0, side * 0.65]}>
-        <capsuleGeometry args={[0.014, 0.03, 5, 8]} />
-        <meshStandardMaterial color={skin} roughness={0.58} />
-      </mesh>
+      {/* Articulated elbow pivot */}
+      <group ref={elbowRef} position={[0, -0.215, 0]}>
+        <mesh>
+          <sphereGeometry args={[0.044, 12, 10]} />
+          <meshStandardMaterial color={skin} roughness={0.58} />
+        </mesh>
+        <mesh position={[0, -0.085, 0]}>
+          <capsuleGeometry args={[0.042, 0.11, 6, 12]} />
+          <meshStandardMaterial color={skin} roughness={0.58} />
+        </mesh>
+        {/* Left-wrist smartwatch (green strap + bright lime case matching reference) */}
+        {hasWatch && (
+          <group position={[0, -0.115, 0]}>
+            <mesh rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.046, 0.012, 8, 18]} />
+              <meshStandardMaterial color="#2D5F2A" roughness={0.5} />
+            </mesh>
+            <mesh position={[0, 0, 0.046]}>
+              <boxGeometry args={[0.046, 0.052, 0.022]} />
+              <meshStandardMaterial color="#65D13D" roughness={0.32} metalness={0.25} />
+            </mesh>
+            <mesh position={[0, 0, 0.058]}>
+              <boxGeometry args={[0.032, 0.038, 0.004]} />
+              <meshBasicMaterial color="#0F172A" />
+            </mesh>
+          </group>
+        )}
+        {/* Cute hand + tiny thumb */}
+        <mesh position={[0, -0.185, 0.005]} scale={[0.92, 1.15, 0.65]}>
+          <sphereGeometry args={[0.052, 12, 12]} />
+          <meshStandardMaterial color={skin} roughness={0.58} />
+        </mesh>
+        <mesh position={[-side * 0.038, -0.172, 0.025]} rotation={[0, 0, side * 0.65]}>
+          <capsuleGeometry args={[0.014, 0.03, 5, 8]} />
+          <meshStandardMaterial color={skin} roughness={0.58} />
+        </mesh>
+      </group>
     </group>
   );
 
   return (
     <group position={[0, seated ? -0.18 : 0, 0]}>
-      {/* Articulated hip-pivoted legs */}
-      {renderLeg(1, leftLegRef)}
-      {renderLeg(-1, rightLegRef)}
+      {/* Articulated pelvis root (sway, twist, obliquity & bounce) */}
+      <group ref={pelvisRef} position={[0, 0.62, 0]}>
+        {/* Articulated legs (hip -> knee -> ankle) */}
+        {renderLeg(1, leftLegRef, leftKneeRef, leftAnkleRef)}
+        {renderLeg(-1, rightLegRef, rightKneeRef, rightAnkleRef)}
 
-      {/* Upper body bounce container */}
-      <group ref={upperRef}>
         {/* Cargo shorts pelvis */}
-        <mesh position={[0, 0.645, 0]}>
+        <mesh position={[0, 0.025, 0]}>
           <cylinderGeometry args={[0.188, 0.212, 0.165, 20]} />
           <meshStandardMaterial color={khaki} roughness={0.82} />
         </mesh>
 
-        {/* Grass-green t-shirt with crisp lightning-bolt CanvasTexture (rotated PI so u=0.5 faces +Z front chest) */}
-        <mesh position={[0, 0.895, 0]} rotation={[0, Math.PI, 0]}>
-          <cylinderGeometry args={[0.165, 0.194, 0.4, 24]} />
-          <meshStandardMaterial map={shirtTex} roughness={0.74} />
-        </mesh>
-        {/* Bottom shirt hem rim */}
-        <mesh position={[0, 0.705, 0]}>
-          <cylinderGeometry args={[0.195, 0.198, 0.022, 24]} />
-          <meshStandardMaterial color="#4A9631" roughness={0.78} />
-        </mesh>
-        {/* Gray crew-neck collar */}
-        <mesh position={[0, 1.095, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.098, 0.018, 10, 22]} />
-          <meshStandardMaterial color={teeTrim} roughness={0.68} />
-        </mesh>
+        {/* Upper torso counter-rotation container */}
+        <group ref={upperRef} position={[0, 0.03, 0]}>
+          {/* Grass-green t-shirt with crisp lightning-bolt CanvasTexture (rotated PI so u=0.5 faces +Z front chest) */}
+          <mesh position={[0, 0.245, 0]} rotation={[0, Math.PI, 0]}>
+            <cylinderGeometry args={[0.165, 0.194, 0.4, 24]} />
+            <meshStandardMaterial map={shirtTex} roughness={0.74} />
+          </mesh>
+          {/* Bottom shirt hem rim */}
+          <mesh position={[0, 0.055, 0]}>
+            <cylinderGeometry args={[0.195, 0.198, 0.022, 24]} />
+            <meshStandardMaterial color="#4A9631" roughness={0.78} />
+          </mesh>
+          {/* Gray crew-neck collar */}
+          <mesh position={[0, 0.445, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.098, 0.018, 10, 22]} />
+            <meshStandardMaterial color={teeTrim} roughness={0.68} />
+          </mesh>
 
-        {/* Arms (watch on boy's left wrist -> +X side!) */}
-        {renderArm(1, leftArmRef, true)}
-        {renderArm(-1, rightArmRef, false)}
+          {/* Arms (watch on boy's left wrist -> +X side!) */}
+          {renderArm(1, leftArmRef, leftElbowRef, true)}
+          {renderArm(-1, rightArmRef, rightElbowRef, false)}
 
-        {/* Warm skin neck */}
-        <mesh position={[0, 1.135, 0]}>
-          <cylinderGeometry args={[0.068, 0.078, 0.11, 14]} />
-          <meshStandardMaterial color={skin} roughness={0.58} />
-        </mesh>
+          {/* Warm skin neck */}
+          <mesh position={[0, 0.485, 0]}>
+            <cylinderGeometry args={[0.068, 0.078, 0.11, 14]} />
+            <meshStandardMaterial color={skin} roughness={0.58} />
+          </mesh>
 
-        {/* ── OVERSIZED PIXAR-STYLE HEAD & LAYERED SPIKY AUBURN HAIR ── */}
-        <group ref={headRef} position={[0, 1.385, 0]}>
+          {/* ── OVERSIZED PIXAR-STYLE HEAD & LAYERED SPIKY AUBURN HAIR ── */}
+          <group ref={headRef} position={[0, 0.735, 0]}>
           {/* Main head oval */}
           <mesh scale={[1.05, 1.01, 0.96]}>
             <sphereGeometry args={[0.252, 28, 24]} />
@@ -405,13 +544,13 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
                 <sphereGeometry args={[0.068, 20, 18]} />
                 <meshStandardMaterial map={eyeTex} roughness={0.08} metalness={0.05} />
               </mesh>
-              {/* Animated upper skin eyelid */}
+              {/* Smooth hinge-pivoted hemisphere upper eyelid (zero floating seam!) */}
               <mesh
                 ref={side === 1 ? leftLidRef : rightLidRef}
-                position={[0, 0.032, 0.014]}
-                scale={[1.06, 0.08, 1.02]}
+                position={[0, 0, 0]}
+                rotation={[-Math.PI * 0.52, 0, 0]}
               >
-                <sphereGeometry args={[0.068, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+                <sphereGeometry args={[0.0705, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
                 <meshStandardMaterial color={skin} roughness={0.56} />
               </mesh>
             </group>
@@ -476,6 +615,7 @@ export default function BoyAvatar3D({ movingRef, seated = false, handRaised = fa
               <meshStandardMaterial color={col as string} roughness={0.64} />
             </mesh>
           ))}
+        </group>
         </group>
       </group>
     </group>

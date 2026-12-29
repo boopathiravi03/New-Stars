@@ -40,6 +40,9 @@ interface VirtualOffice3DProps {
   presentationActive?: boolean;
   presentationZooming?: boolean;
   presentationSpeakerKey?: string;
+  conferenceGathering?: boolean;
+  conferenceActive?: boolean;
+  conferenceSpeakerKey?: string;
   onMouseLookChange?: (active: boolean) => void;
   onSelectAgent: (agent: AgentInfo) => void;
   onNearbyAgentChange: (agent: AgentInfo | null) => void;
@@ -236,17 +239,35 @@ function RoomSign3D({
   );
 }
 
-function RoomMesh({ room, highlighted, awaitingApproval }: { room: RoomSpec; highlighted: boolean; awaitingApproval?: boolean }) {
+function RoomMesh({
+  room,
+  highlighted,
+  awaitingApproval,
+  conferenceLive = false,
+  conferenceSpeakerColor = "#22D3EE",
+}: {
+  room: RoomSpec;
+  highlighted: boolean;
+  awaitingApproval?: boolean;
+  conferenceLive?: boolean;
+  conferenceSpeakerColor?: string;
+}) {
   const [w, d] = room.size;
   const [cx, , cz] = room.center;
   const wallH = 2.6;
   const glowRef = useRef<THREE.Mesh>(null);
+  const holoRingRef = useRef<THREE.Group>(null);
   const gateRef = useRef<THREE.Mesh>(null);
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     if (glowRef.current && room.isDelivery) {
       glowRef.current.rotation.y = t * 0.6;
+    }
+    if (holoRingRef.current && room.isConference) {
+      holoRingRef.current.rotation.y = t * (conferenceLive ? 1.15 : 0.45);
+      const pulse = conferenceLive ? 1 + Math.sin(t * 4.2) * 0.08 : 1;
+      holoRingRef.current.scale.setScalar(pulse);
     }
     if (gateRef.current && awaitingApproval) {
       gateRef.current.rotation.y = t * 2.1;
@@ -402,14 +423,43 @@ function RoomMesh({ room, highlighted, awaitingApproval }: { room: RoomSpec; hig
       {/* Specialized room furniture */}
       {room.isConference && (
         <group>
+          {/* Sculpted circular conference table with glowing rim */}
           <mesh position={[0, 0.45, 0]}>
-            <cylinderGeometry args={[1.9, 1.5, 0.14, 32]} />
+            <cylinderGeometry args={[1.9, 1.5, 0.14, 36]} />
             <meshStandardMaterial color="#272A3A" metalness={0.5} roughness={0.3} />
           </mesh>
-          <mesh position={[0, 0.95, 0]}>
-            <octahedronGeometry args={[0.35, 0]} />
-            <meshStandardMaterial color="#A855F7" emissive="#22D3EE" emissiveIntensity={0.85} wireframe />
+          <mesh position={[0, 0.2, 0]}>
+            <cylinderGeometry args={[0.55, 0.72, 0.4, 24]} />
+            <meshStandardMaterial color="#18181B" metalness={0.8} roughness={0.35} />
           </mesh>
+          <mesh position={[0, 0.525, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[1.76, 1.88, 36]} />
+            <meshBasicMaterial color={conferenceLive ? conferenceSpeakerColor : "#A855F7"} transparent opacity={conferenceLive ? 0.9 : 0.48} />
+          </mesh>
+          {/* Emitter pad + pulsing dual-ring holographic project core */}
+          <mesh position={[0, 0.53, 0]}>
+            <cylinderGeometry args={[0.42, 0.46, 0.03, 24]} />
+            <meshStandardMaterial color="#1E293B" emissive={conferenceLive ? conferenceSpeakerColor : "#22D3EE"} emissiveIntensity={conferenceLive ? 0.85 : 0.3} metalness={0.7} roughness={0.2} />
+          </mesh>
+          <group ref={holoRingRef} position={[0, 1.0, 0]}>
+            <mesh>
+              <octahedronGeometry args={[0.28, 0]} />
+              <meshStandardMaterial
+                color={conferenceLive ? conferenceSpeakerColor : "#A855F7"}
+                emissive={conferenceLive ? conferenceSpeakerColor : "#22D3EE"}
+                emissiveIntensity={conferenceLive ? 1.25 : 0.85}
+                wireframe
+              />
+            </mesh>
+            <mesh rotation={[Math.PI / 2.2, 0.4, 0]}>
+              <torusGeometry args={[0.56, 0.014, 8, 36]} />
+              <meshBasicMaterial color={conferenceLive ? conferenceSpeakerColor : "#22D3EE"} transparent opacity={0.82} />
+            </mesh>
+            <mesh rotation={[-Math.PI / 3, 0.8, 0]}>
+              <torusGeometry args={[0.42, 0.012, 8, 32]} />
+              <meshBasicMaterial color="#C084FC" transparent opacity={0.72} />
+            </mesh>
+          </group>
         </group>
       )}
 
@@ -520,6 +570,9 @@ function OfficeSceneContent({
   presentationActive = false,
   presentationZooming = false,
   presentationSpeakerKey = "ceo",
+  conferenceGathering = false,
+  conferenceActive = false,
+  conferenceSpeakerKey = "ceo",
   onMouseLookChange,
   onSelectAgent,
   onNearbyAgentChange,
@@ -551,6 +604,9 @@ function OfficeSceneContent({
   const presentationGatheringRef = useRef<boolean>(presentationGathering);
   const presentationActiveRef = useRef<boolean>(presentationActive);
   const presentationZoomingRef = useRef<boolean>(presentationZooming);
+  const conferenceGatheringRef = useRef<boolean>(conferenceGathering);
+  const conferenceActiveRef = useRef<boolean>(conferenceActive);
+  const conferenceSpeakerRef = useRef<string>(conferenceSpeakerKey);
   const onStandUpRef = useRef(onStandUp);
   useEffect(() => {
     agentsRef.current = agents;
@@ -569,12 +625,30 @@ function OfficeSceneContent({
     presentationZoomingRef.current = presentationZooming;
   }, [presentationZooming]);
   useEffect(() => {
+    conferenceGatheringRef.current = conferenceGathering;
+  }, [conferenceGathering]);
+  useEffect(() => {
+    conferenceActiveRef.current = conferenceActive;
+  }, [conferenceActive]);
+  useEffect(() => {
+    conferenceSpeakerRef.current = conferenceSpeakerKey;
+  }, [conferenceSpeakerKey]);
+  const prevSeatRef = useRef<SeatSpec | null>(null);
+  useEffect(() => {
+    const prev = prevSeatRef.current;
+    prevSeatRef.current = seatedSeat;
     seatedSeatRef.current = seatedSeat;
     if (seatedSeat) {
       playerPathRef.current = [];
       playerRef.current.x = seatedSeat.pos[0];
       playerRef.current.z = seatedSeat.pos[2];
       playerRef.current.yaw = seatedSeat.yaw;
+      playerRef.current.moving = false;
+    } else if (prev && prev.roomKey === "presentation") {
+      // Step cleanly out into the open walkway behind the sofa so player is never trapped inside bench colliders
+      const clearZ = prev.pos[2] + 0.79;
+      playerRef.current.x = prev.pos[0];
+      playerRef.current.z = clearZ;
       playerRef.current.moving = false;
     }
   }, [seatedSeat]);
@@ -759,13 +833,25 @@ function OfficeSceneContent({
 
     const p = playerRef.current;
     const activeSeat = seatedSeatRef.current;
-    if (activeSeat && (presentationGatheringRef.current || presentationActiveRef.current || presentationZoomingRef.current)) {
+    if (
+      activeSeat &&
+      (presentationGatheringRef.current ||
+        presentationActiveRef.current ||
+        presentationZoomingRef.current ||
+        conferenceGatheringRef.current ||
+        conferenceActiveRef.current)
+    ) {
       p.x = activeSeat.pos[0];
       p.z = activeSeat.pos[2];
       p.yaw = activeSeat.yaw;
       p.moving = false;
     } else if (mx !== 0 || mz !== 0) {
       if (activeSeat) {
+        if (activeSeat.roomKey === "presentation") {
+          p.x = activeSeat.pos[0];
+          p.z = activeSeat.pos[2] + 0.79;
+        }
+        seatedSeatRef.current = null;
         onStandUpRef.current?.();
       }
       // Manual keyboard/touch input immediately overrides click-to-walk path
@@ -785,7 +871,9 @@ function OfficeSceneContent({
       p.moving = Math.hypot(nx - p.x, nz - p.z) > 0.001;
       p.x = nx;
       p.z = nz;
-      p.yaw = Math.atan2(wx, wz);
+      const desiredYaw = Math.atan2(wx, wz);
+      const yDiff = Math.atan2(Math.sin(desiredYaw - p.yaw), Math.cos(desiredYaw - p.yaw));
+      p.yaw += yDiff * Math.min(1, 14 * dt);
     } else if (activeSeat) {
       p.x = activeSeat.pos[0];
       p.z = activeSeat.pos[2];
@@ -852,7 +940,34 @@ function OfficeSceneContent({
     const o = orbitRef.current;
     const smooth = 1 - Math.exp(-9 * dt);
     const mode = viewRef.current;
-    if (presentationGatheringRef.current) {
+    if (conferenceGatheringRef.current) {
+      // Wide roundtable overview showing all 5 leads pulling up chairs around the holographic table
+      const targetCam = new THREE.Vector3(0, 5.2, 4.4);
+      const lookTarget = new THREE.Vector3(0, 0.75, -2.0);
+      camera.position.lerp(targetCam, 1 - Math.exp(-4.2 * dt));
+      camera.lookAt(lookTarget);
+      if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - 50) > 0.2) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 50, 1 - Math.exp(-4.5 * dt));
+        camera.updateProjectionMatrix();
+      }
+    } else if (conferenceActiveRef.current) {
+      // Dynamic face-to-face speaker pan keeping the roundtable clearly visible above the bottom drawer
+      const spKey = conferenceSpeakerRef.current;
+      const spAg = agentsRef.current.find((a) => a.agent_key === spKey);
+      const spGoal = spAg ? activeSeatGoals[spAg.agent_key] : null;
+      const spX = spGoal ? spGoal.x : 0;
+      const spZ = spGoal ? spGoal.z : -4.4;
+      const ang = Math.atan2(spX, spZ + 2);
+      // Camera sits slightly opposite the active speaker so their face is framed cleanly across the table
+      const camX = -Math.sin(ang) * 4.8;
+      const camZ = -2.0 - Math.cos(ang) * 4.8;
+      camera.position.lerp(new THREE.Vector3(camX, 2.85, camZ), 1 - Math.exp(-2.8 * dt));
+      camera.lookAt(new THREE.Vector3(spX * 0.45, 0.45, -2.0 + (spZ + 2) * 0.45));
+      if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - 48) > 0.2) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 48, 1 - Math.exp(-4 * dt));
+        camera.updateProjectionMatrix();
+      }
+    } else if (presentationGatheringRef.current) {
       // Wide auditorium shot so the founder watches all 13 bots stream down the aisle & sit down
       const targetCam = new THREE.Vector3(-11, 5.4, 29.0);
       const lookTarget = new THREE.Vector3(-11, 0.85, 22.0);
@@ -952,15 +1067,62 @@ function OfficeSceneContent({
     return goals;
   }, [presentationGathering, presentationZooming, presentationActive, seatedSeat, agents, presentationSpeakerKey]);
 
+  // Assign 5 core leadership leads to the 5 open Conference Hall chairs around the founder
+  const confSeatsInfo = useMemo(() => {
+    if (!conferenceGathering && !conferenceActive) {
+      return { goals: {} as Record<string, BotOverrideGoal>, speakerSeatId: null as string | null, speakerColor: "#22D3EE" };
+    }
+    const confSeats = SEAT_DEFS.filter((s) => s.roomKey === "conference");
+    const founderSeatId = seatedSeat?.roomKey === "conference" ? seatedSeat.id : confSeats[1]?.id;
+    const openSeats = confSeats.filter((s) => s.id !== founderSeatId);
+    const leadOrder = ["ceo", "cofounder", "ba", "researcher", "architect"];
+    const leads = leadOrder
+      .map((k) => agents.find((a) => a.agent_key === k))
+      .filter((a): a is AgentInfo => Boolean(a));
+    // Fill any missing lead slot if project roster differs
+    for (const ag of agents) {
+      if (leads.length >= openSeats.length) break;
+      if (!leads.some((l) => l.agent_key === ag.agent_key)) leads.push(ag);
+    }
+    const goals: Record<string, BotOverrideGoal> = {};
+    let speakerSeatId: string | null = null;
+    let speakerColor = "#22D3EE";
+    leads.slice(0, openSeats.length).forEach((ag, i) => {
+      const seat = openSeats[i];
+      const isSpeaker = conferenceActive && ag.agent_key === conferenceSpeakerKey;
+      if (isSpeaker) {
+        speakerSeatId = seat.id;
+        speakerColor = ag.accent_color || "#22D3EE";
+      }
+      goals[ag.agent_key] = {
+        x: seat.pos[0],
+        y: 0,
+        z: seat.pos[2],
+        yaw: seat.yaw,
+        seated: true,
+        talking: isSpeaker,
+        rush: conferenceGathering,
+      };
+    });
+    return { goals, speakerSeatId, speakerColor };
+  }, [conferenceGathering, conferenceActive, seatedSeat, agents, conferenceSpeakerKey]);
+
+  const activeSeatGoals = useMemo<Record<string, BotOverrideGoal>>(() => {
+    return { ...confSeatsInfo.goals, ...presGoals };
+  }, [confSeatsInfo.goals, presGoals]);
+
+  const conferenceLive = conferenceGathering || conferenceActive;
+
   return (
     <>
       <color attach="background" args={["#1A2742"]} />
       <fog attach="fog" args={["#1A2742", 48, 130]} />
 
-      {/* Vibrant golden-dusk campus lighting so trees, grass, roads, cars, buildings & bots pop naturally */}
-      <ambientLight intensity={0.78} />
-      <hemisphereLight args={["#BAE6FD", "#25573E", 0.95]} />
-      <directionalLight position={[18, 34, 22]} intensity={1.18} color="#FFF4D6" />
+      {/* Vibrant golden-dusk campus lighting (dims outer light subtly when Roundtable spotlight engages) */}
+      <ambientLight intensity={conferenceLive ? 0.56 : 0.78} />
+      <hemisphereLight args={["#BAE6FD", "#25573E", conferenceLive ? 0.68 : 0.95]} />
+      <directionalLight position={[18, 34, 22]} intensity={conferenceLive ? 0.82 : 1.18} color="#FFF4D6" />
+      <pointLight position={[0, 3.8, -2]} intensity={conferenceLive ? 34 : 8} color={conferenceLive ? confSeatsInfo.speakerColor : "#C084FC"} distance={18} />
       <pointLight position={[-14, 7, -14]} intensity={24} color="#8B5CF6" distance={34} />
       <pointLight position={[14, 7, -14]} intensity={20} color="#22D3EE" distance={32} />
       <pointLight position={[-6, 7, 10]} intensity={22} color="#06B6D4" distance={32} />
@@ -1003,6 +1165,12 @@ function OfficeSceneContent({
             return;
           }
           if (seatedSeatRef.current) {
+            const seat = seatedSeatRef.current;
+            if (seat.roomKey === "presentation") {
+              playerRef.current.x = seat.pos[0];
+              playerRef.current.z = seat.pos[2] + 0.79;
+            }
+            seatedSeatRef.current = null;
             onStandUpRef.current?.();
           }
           const pt = e.point;
@@ -1030,11 +1198,19 @@ function OfficeSceneContent({
           room={room}
           highlighted={room.key === activeStageRoom}
           awaitingApproval={waitingRooms.includes(room.key)}
+          conferenceLive={conferenceLive}
+          conferenceSpeakerColor={confSeatsInfo.speakerColor}
         />
       ))}
 
       {/* Lived-in Interior Props (rugs, CEO Cabin lounge sofa/table, clickable conference & presentation seats, plants) */}
-      <OfficeProps3D rooms={OFFICE_ROOMS} seatedSeatId={seatedSeat?.id || null} onSeatClick={onSeatClick} />
+      <OfficeProps3D
+        rooms={OFFICE_ROOMS}
+        seatedSeatId={seatedSeat?.id || null}
+        conferenceSpeakerSeatId={confSeatsInfo.speakerSeatId}
+        conferenceSpeakerColor={confSeatsInfo.speakerColor}
+        onSeatClick={onSeatClick}
+      />
 
       {/* Live Animated 3D Handoff Beams (lead -> reviewer) */}
       {handoffBeams.map((beam) => {
@@ -1076,7 +1252,7 @@ function OfficeSceneContent({
             nearby={nearbyAgentKey === ag.agent_key}
             recommended={recommendedAgentKey === ag.agent_key}
             speechBubble={targetAg ? `Handing off → ${targetAg.name.split(" ")[0]}` : null}
-            overrideGoal={presGoals[ag.agent_key] || null}
+            overrideGoal={activeSeatGoals[ag.agent_key] || null}
             playerPosRef={playerRef}
             onSelect={onSelectAgent}
             onSeatedChange={handleSeatedChange}
