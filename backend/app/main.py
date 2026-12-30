@@ -643,6 +643,144 @@ def health():
     }
 
 
+@app.get("/api/health/live")
+@limiter.limit("12/minute")
+async def health_live(request: Request, db: Session = Depends(get_db)):
+    """Real-time connectivity probe for the Studio Hub UI (zero secrets exposed).
+    Actually pings Neon PostgreSQL, pgvector, Upstash Redis, and Backblaze B2 / Storage."""
+    import time as _time
+    from datetime import datetime as _dt, timezone as _tz
+    from sqlalchemy import text as _sql_text
+    from .models import AgentMemory as _AgentMemory
+    from .services.storage import _sigv4_headers
+
+    checks: dict[str, dict] = {}
+
+    # 1. Database live SELECT 1 + row counts
+    t0 = _time.monotonic()
+    try:
+        db.execute(_sql_text("SELECT 1"))
+        users_n = db.query(User).count()
+        projects_n = db.query(Project).count()
+        memories_n = db.query(_AgentMemory).count()
+        checks["database"] = {
+            "ok": True,
+            "engine": "postgresql" if settings.is_durable_database else "sqlite",
+            "durable": settings.is_durable_database,
+            "latency_ms": round((_time.monotonic() - t0) * 1000, 1),
+            "counts": {"users": users_n, "projects": projects_n, "memories": memories_n},
+        }
+    except Exception as exc:
+        checks["database"] = {
+            "ok": False,
+            "engine": "postgresql" if settings.is_durable_database else "sqlite",
+            "durable": settings.is_durable_database,
+            "latency_ms": round((_time.monotonic() - t0) * 1000, 1),
+            "error": str(exc)[:120],
+        }
+
+    # 2. pgvector extension live check
+    mem_status = get_memory_status()
+    if settings.is_durable_database and checks["database"]["ok"]:
+        try:
+            row = db.execute(_sql_text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")).fetchone()
+            checks["pgvector"] = {
+                "ok": bool(row),
+                "mode": mem_status["mode"],
+                "version": str(row[0]) if row else None,
+                "embedding_provider": mem_status["embedding_provider"],
+            }
+        except Exception as exc:
+            checks["pgvector"] = {"ok": False, "mode": mem_status["mode"], "error": str(exc)[:120]}
+    else:
+        checks["pgvector"] = {
+            "ok": False,
+            "mode": mem_status["mode"],
+            "version": None,
+            "embedding_provider": mem_status["embedding_provider"],
+            "detail": "SQLite local mode — pgvector runs on Neon PostgreSQL",
+        }
+
+    # 3. Upstash Redis live PING
+    if settings.redis_url.strip():
+        t1 = _time.monotonic()
+        try:
+            import redis.asyncio as aioredis  # type: ignore[import-not-found]
+            rc = aioredis.from_url(settings.redis_url.strip(), socket_connect_timeout=4, socket_timeout=4)
+            try:
+                pong = await rc.ping()
+            finally:
+                await rc.aclose()
+            checks["redis"] = {
+                "ok": bool(pong),
+                "mode": "upstash-redis",
+                "latency_ms": round((_time.monotonic() - t1) * 1000, 1),
+            }
+        except Exception as exc:
+            checks["redis"] = {
+                "ok": False,
+                "mode": "upstash-redis",
+                "latency_ms": round((_time.monotonic() - t1) * 1000, 1),
+                "error": str(exc)[:120],
+            }
+    else:
+        checks["redis"] = {"ok": False, "mode": "memory", "detail": "REDIS_URL not configured"}
+
+    # 4. Backblaze B2 / S3 / Vercel Blob live probe (signed HEAD — zero writes/deletes)
+    st_info = get_storage_status()
+    if settings.s3_configured:
+        t2 = _time.monotonic()
+        try:
+            url, headers = _sigv4_headers(
+                "HEAD",
+                settings.s3_endpoint_url.strip(),
+                settings.s3_bucket.strip(),
+                "health/_live_probe",
+                b"",
+                settings.s3_access_key_id.strip(),
+                settings.s3_secret_access_key.strip(),
+                settings.resolved_s3_region,
+            )
+            async with httpx.AsyncClient(timeout=httpx.Timeout(6.0, connect=4.0)) as client:
+                resp = await client.head(url, headers=headers)
+            # 200 or 404 confirms valid auth & reachable private bucket; 403/5xx indicates failure
+            ok_b2 = resp.status_code in {200, 404}
+            checks["storage"] = {
+                "ok": ok_b2,
+                "mode": st_info["mode"],
+                "bucket": settings.s3_bucket.strip(),
+                "http_status": resp.status_code,
+                "latency_ms": round((_time.monotonic() - t2) * 1000, 1),
+            }
+        except Exception as exc:
+            checks["storage"] = {
+                "ok": False,
+                "mode": st_info["mode"],
+                "latency_ms": round((_time.monotonic() - t2) * 1000, 1),
+                "error": str(exc)[:120],
+            }
+    elif settings.blob_read_write_token.strip():
+        checks["storage"] = {"ok": True, "mode": "vercel-blob", "detail": "BLOB_READ_WRITE_TOKEN configured"}
+    else:
+        checks["storage"] = {"ok": not IS_VERCEL, "mode": st_info["mode"], "detail": st_info["detail"]}
+
+    # 5. Active LLM Provider summary
+    active_p = llm_provider.active_provider()
+    checks["llm"] = {
+        "ok": active_p != "local-engine",
+        "provider": active_p,
+        "provider_kind": classify_provider_kind(active_p),
+        "chain": llm_provider.provider_chain(),
+    }
+
+    core_ok = checks["database"]["ok"] and (not settings.redis_url.strip() or checks["redis"]["ok"]) and (not settings.s3_configured or checks["storage"]["ok"])
+    return {
+        "all_ok": core_ok,
+        "checked_at": _dt.now(_tz.utc).isoformat(),
+        "checks": checks,
+    }
+
+
 # ── AUTH ────────────────────────────────────────────────────────────────────
 @app.post("/api/auth/register", response_model=AuthResponse)
 @limiter.limit("10/minute")

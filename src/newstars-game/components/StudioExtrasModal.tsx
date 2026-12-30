@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, Code2, ExternalLink, GitBranch, Loader2, Monitor, Smartphone, Users, X } from "lucide-react";
+import { Activity, Code2, ExternalLink, GitBranch, Loader2, Monitor, RefreshCw, Smartphone, Users, X } from "lucide-react";
 import { gameApi } from "../api";
 
 type HubTab = "standup" | "preview" | "telemetry" | "github";
@@ -32,8 +32,19 @@ export default function StudioExtrasModal({
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
   const [selectedFile, setSelectedFile] = useState<string>("");
 
-  // Telemetry state
+  // Telemetry & Real-Time Infra Probe state
   const [telemetryData, setTelemetryData] = useState<Awaited<ReturnType<typeof gameApi.getTelemetry>> | null>(null);
+  const [liveHealth, setLiveHealth] = useState<Awaited<ReturnType<typeof gameApi.healthLive>> | null>(null);
+  const [probing, setProbing] = useState(false);
+
+  const runLiveProbe = () => {
+    setProbing(true);
+    gameApi
+      .healthLive()
+      .then(setLiveHealth)
+      .catch((err) => setError(err instanceof Error ? err.message : "Live DB check failed"))
+      .finally(() => setProbing(false));
+  };
 
   // GitHub export state (token kept strictly in component state & cleared right after request)
   const [owner, setOwner] = useState("");
@@ -59,6 +70,7 @@ export default function StudioExtrasModal({
         .finally(() => setBusy(false));
     } else if (next === "telemetry") {
       setBusy(true);
+      runLiveProbe();
       gameApi
         .getTelemetry(projectId)
         .then(setTelemetryData)
@@ -74,6 +86,7 @@ export default function StudioExtrasModal({
         .then((res) => setPreview(res))
         .catch(() => {});
     } else if (initialTab === "telemetry") {
+      runLiveProbe();
       gameApi
         .getTelemetry(projectId)
         .then(setTelemetryData)
@@ -196,7 +209,7 @@ export default function StudioExtrasModal({
             [
               ["standup", "Standup", <Users key="i" size={14} />],
               ["preview", "Live Preview", <Code2 key="i" size={14} />],
-              ["telemetry", "Telemetry & Memory", <Activity key="i" size={14} />],
+              ["telemetry", "Live DB & Memory", <Activity key="i" size={14} />],
               ["github", "GitHub Export", <GitBranch key="i" size={14} />],
             ] as const
           ).map(([k, label, icon]) => (
@@ -339,10 +352,90 @@ export default function StudioExtrasModal({
           )}
 
           {tab === "telemetry" && (
-            busy && !telemetryData ? (
-              <div style={{ color: "#94A3B8", fontSize: "0.82rem" }}>Loading telemetry…</div>
-            ) : telemetryData ? (
+            busy && !telemetryData && !liveHealth ? (
+              <div style={{ color: "#94A3B8", fontSize: "0.82rem" }}>Running live database &amp; telemetry checks…</div>
+            ) : (
               <>
+                {/* Real-Time Live Connections Card (pings Neon, pgvector, Upstash Redis & Backblaze B2) */}
+                <div style={{ padding: "0.85rem 0.95rem", borderRadius: "10px", background: "#141625", border: `1px solid ${liveHealth?.all_ok ? "rgba(16,185,129,0.45)" : "rgba(245,158,11,0.45)"}` }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.65rem" }}>
+                    <div>
+                      <div style={{ fontSize: "0.64rem", fontWeight: 800, color: liveHealth?.all_ok ? "#34D399" : "#FBBF24", letterSpacing: "0.14em", textTransform: "uppercase" }}>
+                        Real-Time Connections {liveHealth ? (liveHealth.all_ok ? "· All Core Services Connected" : "· Attention Needed") : ""}
+                      </div>
+                      {liveHealth && (
+                        <div style={{ fontSize: "0.66rem", color: "#94A3B8", marginTop: "2px" }}>
+                          Checked {new Date(liveHealth.checked_at).toLocaleTimeString()}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={probing}
+                      onClick={runLiveProbe}
+                      style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", padding: "0.35rem 0.72rem", borderRadius: "999px", border: "1px solid rgba(34,211,238,0.45)", background: "rgba(34,211,238,0.12)", color: "#67E8F9", fontSize: "0.64rem", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", cursor: "pointer" }}
+                    >
+                      <RefreshCw size={12} className={probing ? "animate-spin" : ""} />
+                      <span>{probing ? "Checking…" : "Check Live Now"}</span>
+                    </button>
+                  </div>
+                  {liveHealth && (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))", gap: "0.55rem" }}>
+                      {[
+                        {
+                          title: "Database",
+                          ok: liveHealth.checks.database.ok,
+                          value: liveHealth.checks.database.engine.toUpperCase(),
+                          sub: liveHealth.checks.database.ok
+                            ? `${liveHealth.checks.database.latency_ms ?? 0}ms · ${liveHealth.checks.database.counts?.projects ?? 0} proj / ${liveHealth.checks.database.counts?.memories ?? 0} mem`
+                            : liveHealth.checks.database.error || "Disconnected",
+                        },
+                        {
+                          title: "pgvector",
+                          ok: liveHealth.checks.pgvector.ok,
+                          value: liveHealth.checks.pgvector.ok ? `v${liveHealth.checks.pgvector.version || "ready"}` : "Fallback",
+                          sub: liveHealth.checks.pgvector.ok
+                            ? `emb: ${liveHealth.checks.pgvector.embedding_provider || "none"}`
+                            : liveHealth.checks.pgvector.detail || liveHealth.checks.pgvector.mode,
+                        },
+                        {
+                          title: "Upstash Redis",
+                          ok: liveHealth.checks.redis.ok,
+                          value: liveHealth.checks.redis.ok ? "PONG" : "Off / Error",
+                          sub: liveHealth.checks.redis.ok
+                            ? `${liveHealth.checks.redis.latency_ms ?? 0}ms · Pub/Sub + Limits`
+                            : liveHealth.checks.redis.error || liveHealth.checks.redis.detail || "Not configured",
+                        },
+                        {
+                          title: "Object Storage",
+                          ok: liveHealth.checks.storage.ok,
+                          value: liveHealth.checks.storage.mode,
+                          sub: liveHealth.checks.storage.ok
+                            ? `${liveHealth.checks.storage.latency_ms != null ? `${liveHealth.checks.storage.latency_ms}ms` : "Ready"}${liveHealth.checks.storage.bucket ? ` · ${liveHealth.checks.storage.bucket}` : ""}`
+                            : liveHealth.checks.storage.error || liveHealth.checks.storage.detail || `HTTP ${liveHealth.checks.storage.http_status}`,
+                        },
+                        {
+                          title: "LLM Provider",
+                          ok: liveHealth.checks.llm.ok,
+                          value: liveHealth.checks.llm.provider,
+                          sub: `${liveHealth.checks.llm.provider_kind} (${liveHealth.checks.llm.chain.join("→") || "local"})`,
+                        },
+                      ].map((item) => (
+                        <div key={item.title} style={{ padding: "0.6rem 0.72rem", borderRadius: "8px", background: "#0B0C14", border: `1px solid ${item.ok ? "rgba(16,185,129,0.35)" : "rgba(245,158,11,0.35)"}` }}>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.58rem", fontWeight: 800, color: "#94A3B8", letterSpacing: "0.1em", textTransform: "uppercase" }}>
+                            <span>{item.title}</span>
+                            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: item.ok ? "#10B981" : "#F59E0B", boxShadow: item.ok ? "0 0 8px #10B981" : "0 0 8px #F59E0B" }} />
+                          </div>
+                          <div style={{ fontSize: "0.86rem", fontWeight: 800, color: item.ok ? "#D1FAE5" : "#FEF3C7", marginTop: "0.18rem" }}>{item.value}</div>
+                          <div style={{ fontSize: "0.64rem", color: "#94A3B8", marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={item.sub}>{item.sub}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {telemetryData && (
+                  <>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0.65rem" }}>
                   {[
                     ["LLM Calls", String(telemetryData.runtime.totals.calls)],
@@ -393,8 +486,10 @@ export default function StudioExtrasModal({
                     </table>
                   </div>
                 )}
+                  </>
+                )}
               </>
-            ) : null
+            )
           )}
 
           {tab === "github" && (

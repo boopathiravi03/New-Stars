@@ -56,6 +56,19 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const gameApi = {
   health: () => req<{ status: string; database: string; llm_provider: string }>("/api/health"),
 
+  healthLive: () =>
+    req<{
+      all_ok: boolean;
+      checked_at: string;
+      checks: {
+        database: { ok: boolean; engine: string; durable: boolean; latency_ms?: number; counts?: { users: number; projects: number; memories: number }; error?: string };
+        pgvector: { ok: boolean; mode: string; version?: string | null; embedding_provider?: string; detail?: string; error?: string };
+        redis: { ok: boolean; mode: string; latency_ms?: number; detail?: string; error?: string };
+        storage: { ok: boolean; mode: string; bucket?: string; http_status?: number; latency_ms?: number; detail?: string; error?: string };
+        llm: { ok: boolean; provider: string; provider_kind: string; chain: string[] };
+      };
+    }>("/api/health/live"),
+
   register: (name: string, email: string, password: string) =>
     req<{ access_token: string; user: AuthUser }>("/api/auth/register", {
       method: "POST",
