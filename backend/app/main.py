@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 from contextlib import asynccontextmanager
+import ipaddress
+import logging
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 from fastapi import (
     Depends,
     FastAPI,
@@ -26,13 +29,16 @@ from sqlalchemy.orm import Session
 from .agents_catalog import ROOMS
 from .auth import (
     create_access_token,
+    create_scoped_token,
+    decode_scoped_token,
     decode_token,
     get_current_user,
     get_owned_project,
     hash_password,
     verify_password,
 )
-from .config import settings
+from .config import IS_VERCEL, settings
+from .services.task_contract import classify_provider_kind
 from .database import SessionLocal, get_db, init_db
 from .events import emit_event, event_hub
 from .models import (
@@ -259,21 +265,42 @@ def _sync_team_roster_in_db() -> None:
         db.close()
 
 
+logger = logging.getLogger(__name__)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings.ensure_dirs()
+    if IS_VERCEL and not settings.is_durable_database:
+        msg = (
+            "DATABASE_URL is not configured on Vercel — SQLite under /tmp/newstars is ephemeral "
+            "and accounts/projects/artifacts will disappear across serverless instances. Configure managed PostgreSQL."
+        )
+        if settings.require_durable_db:
+            raise RuntimeError(msg)
+        logger.warning(msg)
     init_db()
     _sync_team_roster_in_db()
     yield
 
 
 def _client_ip(request: Request) -> str:
-    fwd = request.headers.get("x-forwarded-for", "")
-    if fwd:
-        first = fwd.split(",")[0].strip()
-        if first:
-            return first
-    return request.client.host if request.client else "unknown"
+    """Rate-limit IP resolver immune to client-spoofed X-Forwarded-For headers.
+    Only trusts forwarding headers when arriving from a configured trusted proxy or Vercel edge."""
+    direct_host = request.client.host if request.client else "unknown"
+    if IS_VERCEL:
+        vfwd = request.headers.get("x-vercel-forwarded-for", "").strip()
+        if vfwd:
+            return vfwd.split(",")[0].strip()
+    if direct_host in settings.trusted_proxy_set:
+        fwd = request.headers.get("x-forwarded-for", "")
+        if fwd:
+            hops = [h.strip() for h in fwd.split(",") if h.strip()]
+            # Pick the rightmost hop not owned by our trusted proxy chain
+            for hop in reversed(hops):
+                if hop not in settings.trusted_proxy_set:
+                    return hop
+    return direct_host
 
 
 limiter = Limiter(key_func=_client_ip, default_limits=[])
@@ -578,11 +605,15 @@ def submit_contact_inquiry(
 # ── HEALTH ──────────────────────────────────────────────────────────────────
 @app.get("/api/health")
 def health():
+    active_p = llm_provider.active_provider()
     return {
         "status": "ok",
         "service": "NEWSTARS Autonomous AI Company",
-        "database": "postgresql" if settings.resolved_database_url.startswith("postgres") else "sqlite",
-        "llm_provider": settings.active_llm_provider,
+        "database": "postgresql" if settings.is_durable_database else "sqlite",
+        "database_durable": settings.is_durable_database,
+        "llm_provider": active_p,
+        "llm_provider_kind": classify_provider_kind(active_p),
+        "llm_provider_chain": llm_provider.provider_chain(),
         "storage": get_storage_status(),
         "realtime": get_realtime_status(),
     }
@@ -698,17 +729,40 @@ async def update_prototype(project_id: str, body: PrototypeUpdateRequest, user: 
     return _project_snapshot(db, project)
 
 
+@app.post("/api/projects/{project_id}/prototype/{version_number}/preview-token")
+def issue_preview_token(
+    project_id: str,
+    version_number: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    tok, ttl = create_scoped_token(user.id, user.role, scope="preview", resource_id=f"{project.id}:{version_number}", ttl_seconds=120)
+    return {"preview_token": tok, "expires_in": ttl}
+
+
 @app.get("/api/projects/{project_id}/prototype/{version_number}", response_class=HTMLResponse)
-def get_prototype_html(project_id: str, version_number: int, token: str = "", request: Request = None, db: Session = Depends(get_db)):
-    # Allow bearer header OR short query token for sandboxed iframe src
-    raw_token = token
-    if not raw_token and request is not None:
-        auth_h = request.headers.get("authorization", "")
-        if auth_h.lower().startswith("bearer "):
-            raw_token = auth_h[7:].strip()
-    if not raw_token:
-        raise HTTPException(status_code=401, detail="Authentication token required")
-    payload = decode_token(raw_token)
+def get_prototype_html(
+    project_id: str,
+    version_number: int,
+    preview_token: str = "",
+    token: str = "",
+    request: Request = None,
+    db: Session = Depends(get_db),
+):
+    # Accept Authorization: Bearer OR short-lived scoped ?preview_token= (NEVER long-lived session JWT in URL)
+    if token:
+        raise HTTPException(
+            status_code=401,
+            detail="Session JWTs are not accepted in URL query parameters; request /preview-token instead",
+        )
+    if preview_token:
+        payload = decode_scoped_token(preview_token, expected_scope="preview", expected_resource_id=f"{project_id}:{version_number}")
+    else:
+        auth_h = request.headers.get("authorization", "") if request is not None else ""
+        if not auth_h.lower().startswith("bearer "):
+            raise HTTPException(status_code=401, detail="Authentication token required")
+        payload = decode_token(auth_h[7:].strip())
     user = db.query(User).filter(User.id == payload.get("sub")).first()
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
@@ -821,23 +875,51 @@ async def upload_project_file(
     return _project_snapshot(db, project)
 
 
-# ── REAL ARTIFACT DOWNLOADS ─────────────────────────────────────────────────
+# ── REAL ARTIFACT DOWNLOADS (scoped ticket tokens, no session JWT in URLs) ──
+@app.post("/api/projects/{project_id}/artifacts/{artifact_id}/download-token")
+def issue_artifact_download_token(
+    project_id: str,
+    artifact_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    art = (
+        db.query(GeneratedArtifact)
+        .filter(GeneratedArtifact.id == artifact_id, GeneratedArtifact.project_id == project.id)
+        .first()
+    )
+    if not art:
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    tok, ttl = create_scoped_token(user.id, user.role, scope="download", resource_id=f"{project.id}:{art.id}", ttl_seconds=120)
+    return {
+        "dl_token": tok,
+        "expires_in": ttl,
+        "url": f"/api/projects/{project.id}/artifacts/{art.id}/download?dl_token={tok}",
+    }
+
+
 @app.get("/api/projects/{project_id}/artifacts/{artifact_id}/download")
 def download_artifact(
     project_id: str,
     artifact_id: str,
+    dl_token: str = "",
     token: str = "",
     request: Request = None,
     db: Session = Depends(get_db),
 ):
-    raw_token = token
-    if not raw_token and request is not None:
-        auth_h = request.headers.get("authorization", "")
-        if auth_h.lower().startswith("bearer "):
-            raw_token = auth_h[7:].strip()
-    if not raw_token:
-        raise HTTPException(status_code=401, detail="Authentication token required")
-    payload = decode_token(raw_token)
+    if token:
+        raise HTTPException(
+            status_code=401,
+            detail="Session JWTs are not accepted in download URLs; request /download-token instead",
+        )
+    if dl_token:
+        payload = decode_scoped_token(dl_token, expected_scope="download", expected_resource_id=f"{project_id}:{artifact_id}")
+    else:
+        auth_h = request.headers.get("authorization", "") if request is not None else ""
+        if not auth_h.lower().startswith("bearer "):
+            raise HTTPException(status_code=401, detail="Authentication token required")
+        payload = decode_token(auth_h[7:].strip())
     user = db.query(User).filter(User.id == payload.get("sub")).first()
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
@@ -850,6 +932,45 @@ def download_artifact(
     if allowed_root not in path.parents or not path.exists():
         raise HTTPException(status_code=404, detail="Artifact file unavailable")
     return FileResponse(path=path, filename=art.filename, media_type=art.mime_type)
+
+
+# ── PERSISTED EVENT CURSOR POLLING (multi-instance safe) ────────────────────
+@app.get("/api/projects/{project_id}/events")
+def list_project_events(
+    project_id: str,
+    since_id: str = "",
+    limit: int = 50,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    bounded = max(1, min(limit, 200))
+    query = db.query(ProjectEvent).filter(ProjectEvent.project_id == project.id)
+    if since_id:
+        anchor = (
+            db.query(ProjectEvent)
+            .filter(ProjectEvent.project_id == project.id, ProjectEvent.id == since_id)
+            .first()
+        )
+        if anchor:
+            query = query.filter(ProjectEvent.created_at > anchor.created_at)
+    rows = query.order_by(ProjectEvent.created_at.asc()).limit(bounded).all()
+    return {
+        "events": [
+            {
+                "id": e.id,
+                "event_type": e.event_type,
+                "project_id": e.project_id,
+                "agent_key": e.agent_key,
+                "stage": e.stage,
+                "message": e.message,
+                "payload": e.payload or {},
+                "created_at": e.created_at,
+            }
+            for e in rows
+        ],
+        "last_id": rows[-1].id if rows else since_id,
+    }
 
 
 # ── BLACKBOARD & DORA/FLOW METRICS ──────────────────────────────────────────
@@ -947,8 +1068,28 @@ async def update_agent_appearance(
         raise HTTPException(status_code=404, detail="Agent not found")
 
     glb = body.glb_url.strip()
-    if glb and not glb.startswith(("https://", "http://", "/")):
-        raise HTTPException(status_code=400, detail="GLB URL must start with https://, http://, or /")
+    if glb:
+        if glb.startswith("/"):
+            if glb.startswith("//") or ".." in glb or not glb.startswith("/models/"):
+                raise HTTPException(status_code=400, detail="Local GLB asset paths must reside inside /models/ without traversal")
+            if not glb.lower().endswith((".glb", ".gltf")):
+                raise HTTPException(status_code=400, detail="Asset must be a .glb or .gltf file")
+        else:
+            if not settings.allow_external_glb_urls:
+                raise HTTPException(
+                    status_code=400,
+                    detail="External GLB URLs are disabled for security. Use local /models/*.gltf assets or set ALLOW_EXTERNAL_GLB_URLS=true.",
+                )
+            parsed_url = urlsplit(glb)
+            host = (parsed_url.hostname or "").lower()
+            if parsed_url.scheme != "https" or not host or host in {"localhost", "127.0.0.1", "0.0.0.0", "::1"}:
+                raise HTTPException(status_code=400, detail="External GLB URL must use HTTPS and a public hostname")
+            try:
+                ip_obj = ipaddress.ip_address(host)
+                if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved:
+                    raise HTTPException(status_code=400, detail="Private/reserved IP hosts are not allowed for GLB assets")
+            except ValueError:
+                pass
 
     plan = dict(project.strategy_plan or {})
     appearances = dict(plan.get("agent_appearances") or {})
@@ -1004,10 +1145,12 @@ def get_agent_chat_history(
     ]
     script = get_bot_script(agent_key)
     gate = evaluate_bot_gate(agent_key, **_load_gate_inputs(db, project))
+    active_p = llm_provider.active_provider()
     return {
         "agent_key": agent_key,
         "agent_name": agent.name,
-        "provider": llm_provider.active_provider(),
+        "provider": active_p,
+        "provider_kind": classify_provider_kind(active_p),
         "gate": gate,
         # STRICT GATE: next_person is null until this bot's real work is complete!
         "next_person": gate["next_person"],
@@ -1255,6 +1398,8 @@ async def _chat_with_agent_impl(
         "agent_key": agent_key,
         "agent_name": agent.name,
         "provider": provider_used,
+        "provider_kind": classify_provider_kind(provider_used),
+        "failover_attempts": llm_provider.last_failover_attempts(),
         "suggestions": suggestions,
         "executed_action": executed_action,
         "team_topology": topology,
@@ -1301,15 +1446,188 @@ async def stream_chat_with_agent(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """SSE streaming endpoint for responsive token-by-token bot chat replies."""
-    result = await _chat_with_agent_impl(project_id, agent_key, body, user, db)
-    reply_text = result["reply"]["content"]
+    """TRUE provider-level SSE streaming endpoint: forwards live tokens directly from
+    Gemini/Groq/OpenAI/Ollama as they arrive, falling back honestly to local-engine."""
+    project = get_owned_project(project_id, user, db)
+    agent = db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key == agent_key).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    user_msg = body.message.strip()
+    if not user_msg:
+        raise HTTPException(status_code=400, detail="Empty message")
+
+    user_log = AgentExecutionLog(project_id=project.id, agent_key=agent_key, level="chat_user", message=user_msg)
+    db.add(user_log)
+    db.commit()
+    db.refresh(user_log)
+
+    prior = (
+        db.query(AgentExecutionLog)
+        .filter(
+            AgentExecutionLog.project_id == project.id,
+            AgentExecutionLog.agent_key == agent_key,
+            AgentExecutionLog.level.in_(["chat_user", "chat_agent"]),
+        )
+        .order_by(AgentExecutionLog.created_at.asc())
+        .all()
+    )
+    history = [{"role": "user" if r.level == "chat_user" else "agent", "content": r.message} for r in prior[-13:-1]]
+
+    guardrail_verdict = check_input_guardrail(user_msg, agent.name, agent.role_title, project.name)
+    story = detect_story_moment(user_msg, agent.name, project.name, project.idea_text or project.tagline or "") if guardrail_verdict.allowed else None
+    gate = evaluate_bot_gate(agent_key, **_load_gate_inputs(db, project))
+    if not guardrail_verdict.allowed:
+        executed_action = None
+    elif story is not None:
+        executed_action = {
+            "type": "story_moment",
+            "summary": story.action_summary,
+            "moment_id": story.moment_id,
+            "title": story.title,
+            "badge": story.badge,
+            "prop": story.prop,
+        }
+    elif gate.get("is_blocked"):
+        executed_action = None
+    else:
+        executed_action = await execute_bot_realtime_action(db, project, agent, user_msg)
+
+    gate = evaluate_bot_gate(agent_key, **_load_gate_inputs(db, project))
+    next_person = gate["next_person"]
+    plan = dict(project.strategy_plan or {})
+    visited = list(plan.get("relay_visited") or [])
+    if gate["is_done"] and agent_key not in visited:
+        visited.append(agent_key)
+        plan["relay_visited"] = visited
+        project.strategy_plan = plan
+        db.commit()
+
+    # Build world context for live provider prompt
+    all_agents = db.query(AIAgent).filter(AIAgent.project_id == project.id).all()
+    all_stages = db.query(ProjectStage).filter(ProjectStage.project_id == project.id).order_by(ProjectStage.order_index.asc()).all()
+    latest_test = db.query(TestExecution).filter(TestExecution.project_id == project.id).order_by(TestExecution.executed_at.desc()).first()
+    builds_count = db.query(BuildExecution).filter(BuildExecution.project_id == project.id).count()
+    artifacts_count = db.query(GeneratedArtifact).filter(GeneratedArtifact.project_id == project.id).count()
+    proto = db.query(Prototype).filter(Prototype.project_id == project.id).first()
+    research_doc = db.query(ResearchDocument).filter(ResearchDocument.project_id == project.id).order_by(ResearchDocument.created_at.desc()).first()
+    topology = (project.strategy_plan or {}).get("team_topology") or classify_project_topology(
+        project.name, project.idea_text or project.tagline or "", project.target_platforms or ["web"]
+    )
+    bb_ctx = format_blackboard_context(get_agent_blackboard_slice(project, agent_key))
+    memory_ctx = build_memory_context(db, project.id, agent_key, user_msg)
+    enriched_ctx = f"{bb_ctx}\n\n{memory_ctx}" if bb_ctx else memory_ctx
+    world_ctx = build_agent_world_context(
+        agent=agent,
+        all_agents=all_agents,
+        stages=all_stages,
+        project=project,
+        topology=topology,
+        latest_test=latest_test,
+        builds_count=builds_count,
+        artifacts_count=artifacts_count,
+        prototype_version=proto.active_version if proto else 0,
+        research_summary=research_doc.summary if research_doc else "",
+        blackboard_summary=enriched_ctx,
+    )
+
+    async def _finalize_and_persist(reply_text: str, suggestions: list[str], provider_used: str, real_stream: bool) -> dict:
+        s_db = SessionLocal()
+        try:
+            proj_row = s_db.query(Project).filter(Project.id == project.id).first()
+            ag_row = s_db.query(AIAgent).filter(AIAgent.project_id == project.id, AIAgent.agent_key == agent_key).first()
+            agent_log = AgentExecutionLog(project_id=project.id, agent_key=agent_key, level="chat_agent", message=reply_text)
+            s_db.add(agent_log)
+            if ag_row and ag_row.state == "IDLE":
+                ag_row.state = "COLLABORATING"
+            s_db.commit()
+            s_db.refresh(agent_log)
+            await emit_event(
+                s_db,
+                project.id,
+                "agent.progress",
+                f"{agent.name} replied to {user.name}.",
+                agent_key=agent_key,
+                stage=proj_row.current_stage if proj_row else project.current_stage,
+                payload={"chat": True, "real_stream": real_stream, "action": executed_action["type"] if executed_action else None},
+            )
+            return {
+                "agent_key": agent_key,
+                "agent_name": agent.name,
+                "provider": provider_used,
+                "provider_kind": classify_provider_kind(provider_used),
+                "real_stream": real_stream,
+                "failover_attempts": llm_provider.last_failover_attempts(),
+                "suggestions": suggestions,
+                "executed_action": executed_action,
+                "team_topology": topology,
+                "gate": gate,
+                "next_person": next_person,
+                "relay_visited": visited,
+                "reply": {
+                    "id": agent_log.id,
+                    "role": "agent",
+                    "speaker": agent.name,
+                    "content": agent_log.message,
+                    "created_at": agent_log.created_at,
+                },
+                "user_message": {
+                    "id": user_log.id,
+                    "role": "user",
+                    "speaker": user.name,
+                    "content": user_log.message,
+                    "created_at": user_log.created_at,
+                },
+            }
+        finally:
+            s_db.close()
 
     async def event_gen():
-        async for chunk in llm_provider.stream_text_chunks(reply_text, chunk_words=3):
-            yield f"data: {json.dumps({'type': 'chunk', 'text': chunk})}\n\n"
-        # Convert datetime objects cleanly via default=str
-        yield f"data: {json.dumps({'type': 'done', 'payload': result}, default=str)}\n\n"
+        if story is not None:
+            reply_text = f"{story.reply_addon}\n\n**Live in Office:** {story.action_summary}"
+            async for piece in llm_provider.stream_text_chunks(reply_text, chunk_words=3):
+                yield f"data: {json.dumps({'type': 'chunk', 'text': piece})}\n\n"
+            payload = await _finalize_and_persist(reply_text, story.suggestions, "story-moment", False)
+            yield f"data: {json.dumps({'type': 'done', 'payload': payload}, default=str)}\n\n"
+            return
+
+        final_info: dict = {"reply": "", "suggestions": [], "provider": "local-engine", "real_stream": False}
+        async for kind, val in llm_provider.stream_chat_with_agent(
+            agent_key=agent.agent_key,
+            agent_name=agent.name,
+            role_title=agent.role_title,
+            role_description=agent.role_description,
+            project_name=project.name,
+            project_stage=project.current_stage,
+            idea_text=project.idea_text,
+            idea_analysis=project.idea_analysis or {},
+            current_version=project.current_version,
+            user_message=user_msg,
+            history=history,
+            latest_test_status=latest_test.status if latest_test else "",
+            blackboard_context=bb_ctx,
+            world_context=world_ctx,
+            next_person=next_person,
+            gate_info=gate,
+        ):
+            if kind == "chunk":
+                yield f"data: {json.dumps({'type': 'chunk', 'text': val})}\n\n"
+            elif kind == "final":
+                final_info = val
+
+        reply_text = final_info["reply"]
+        if executed_action and executed_action.get("type") in {"sdlc_script_executed", "team_assembled", "handoff", "task_created"}:
+            suffix = f"\n\n**Executed live:** {executed_action['summary']}"
+            reply_text += suffix
+            yield f"data: {json.dumps({'type': 'chunk', 'text': suffix})}\n\n"
+
+        payload = await _finalize_and_persist(
+            reply_text,
+            final_info["suggestions"],
+            final_info["provider"],
+            bool(final_info.get("real_stream")),
+        )
+        yield f"data: {json.dumps({'type': 'done', 'payload': payload}, default=str)}\n\n"
 
     return StreamingResponse(
         event_gen(),
@@ -2061,16 +2379,28 @@ def get_latest_conference(
     }
 
 
-# ── REAL-TIME WEBSOCKET ─────────────────────────────────────────────────────
+# ── REAL-TIME WEBSOCKET (short-lived scoped ticket, no session JWT in URLs) ─
+@app.post("/api/projects/{project_id}/ws-token")
+def issue_ws_token(
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = get_owned_project(project_id, user, db)
+    tok, ttl = create_scoped_token(user.id, user.role, scope="ws", resource_id=project.id, ttl_seconds=60)
+    return {"ws_token": tok, "expires_in": ttl}
+
+
 @app.websocket("/ws/projects/{project_id}")
-async def project_ws(websocket: WebSocket, project_id: str, token: str = ""):
+async def project_ws(websocket: WebSocket, project_id: str, ws_token: str = "", token: str = ""):
     db = SessionLocal()
     try:
-        if not token:
+        # Reject legacy long-lived session JWTs in WebSocket query strings
+        if token or not ws_token:
             await websocket.close(code=4401)
             return
         try:
-            payload = decode_token(token)
+            payload = decode_scoped_token(ws_token, expected_scope="ws", expected_resource_id=project_id)
         except HTTPException:
             await websocket.close(code=4401)
             return

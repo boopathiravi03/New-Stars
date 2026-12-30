@@ -57,7 +57,7 @@ def test_full_10_stage_autonomous_workflow():
         assert create_res.status_code == 201, create_res.text
         snap = create_res.json()
         pid = snap["project"]["id"]
-        assert len(snap["agents"]) == 12
+        assert len(snap["agents"]) == 13
         assert len(snap["stages"]) == 10
         assert snap["project"]["current_stage"] == "IDEA_DISCOVERY"
 
@@ -119,8 +119,11 @@ def test_full_10_stage_autonomous_workflow():
         assert snap["project"]["current_stage"] == "UI_UX_PROTOTYPE"
         assert snap["prototype"]["active_version"] == 1
 
-        # Prototype HTML endpoint works & is interactive
-        proto_html = client.get(f"/api/projects/{pid}/prototype/1?token={token_a}")
+        # Prototype HTML endpoint rejects raw session JWT in query string and accepts scoped ticket
+        assert client.get(f"/api/projects/{pid}/prototype/1?token={token_a}").status_code == 401
+        pt_res = client.post(f"/api/projects/{pid}/prototype/1/preview-token", headers=_auth_header(token_a))
+        assert pt_res.status_code == 200
+        proto_html = client.get(f"/api/projects/{pid}/prototype/1?preview_token={pt_res.json()['preview_token']}")
         assert proto_html.status_code == 200
         assert "FleetPulse AI" in proto_html.text
 
@@ -173,13 +176,23 @@ def test_full_10_stage_autonomous_workflow():
         assert snap["project"]["status"] == "COMPLETED"
         assert snap["project"]["current_stage"] == "FINAL_DELIVERY"
         zip_art = next(a for a in snap["artifacts"] if a["artifact_type"] == "source_zip")
-        dl = client.get(f"{zip_art['download_url']}?token={token_a}")
+        # Reject long-lived session JWT in URL query string; accept short-lived scoped ticket
+        assert client.get(f"{zip_art['download_url']}?token={token_a}").status_code == 401
+        dl_ticket = client.post(
+            f"/api/projects/{pid}/artifacts/{zip_art['id']}/download-token",
+            headers=_auth_header(token_a),
+        )
+        assert dl_ticket.status_code == 200
+        dl = client.get(dl_ticket.json()["url"])
         assert dl.status_code == 200
         with zipfile.ZipFile(io.BytesIO(dl.content)) as zf:
             names = zf.namelist()
             assert "frontend/index.html" in names
+            assert "backend/database.py" in names
+            assert "backend/models.py" in names
             assert "backend/main.py" in names
             assert "database/schema.sql" in names
+            assert "tests/test_api_integration.py" in names
             assert "docs/PRD.md" in names
             assert "Dockerfile" in names
 
@@ -199,11 +212,11 @@ def test_full_10_stage_autonomous_workflow():
         assert len(hist_res.json()["messages"]) == 2
         assert hist_res.json()["script"]["catchphrase"]
 
-        # Verify all 12 dedicated standalone bot scripts are registered & reachable
+        # Verify all 13 dedicated standalone bot scripts are registered & reachable
         scripts_res = client.get(f"/api/projects/{pid}/scripts", headers=_auth_header(token_a))
         assert scripts_res.status_code == 200
         all_scripts = scripts_res.json()["scripts"]
-        assert len(all_scripts) == 12
+        assert len(all_scripts) == 13
         for sc in all_scripts:
             reply_r = client.post(
                 f"/api/projects/{pid}/agents/{sc['agent_key']}/chat",

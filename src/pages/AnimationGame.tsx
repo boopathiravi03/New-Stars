@@ -523,25 +523,30 @@ export default function AnimationGame() {
     return close;
   }, [activeProjectId, user]);
 
-  // Fallback polling for serverless multi-instance environments (e.g. Vercel)
+  // Cursor-based polling of persisted DB events for serverless multi-instance environments (e.g. Vercel)
   // whenever the WebSocket is temporarily disconnected.
+  const lastEventIdRef = useRef<string>("");
   useEffect(() => {
     if (!activeProjectId || !user || wsConnected) return;
     const timer = window.setInterval(() => {
       if (document.hidden || busy) return;
       void gameApi
-        .getProject(activeProjectId)
-        .then((fresh) => {
-          setSnapshot(fresh);
-          setSelectedAgent((prev) =>
-            prev ? fresh.agents.find((a) => a.agent_key === prev.agent_key) || null : null
-          );
-          setNearbyAgent((prev) =>
-            prev ? fresh.agents.find((a) => a.agent_key === prev.agent_key) || null : null
-          );
+        .getEvents(activeProjectId, lastEventIdRef.current, 25)
+        .then((res) => {
+          if (res.last_id) lastEventIdRef.current = res.last_id;
+          if (res.events.length === 0) return;
+          return gameApi.getProject(activeProjectId).then((fresh) => {
+            setSnapshot(fresh);
+            setSelectedAgent((prev) =>
+              prev ? fresh.agents.find((a) => a.agent_key === prev.agent_key) || null : null
+            );
+            setNearbyAgent((prev) =>
+              prev ? fresh.agents.find((a) => a.agent_key === prev.agent_key) || null : null
+            );
+          });
         })
         .catch(() => {});
-    }, 12000);
+    }, 8000);
     return () => window.clearInterval(timer);
   }, [activeProjectId, user, wsConnected, busy]);
 

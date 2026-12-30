@@ -125,6 +125,7 @@ export default function AgentChatDrawer({
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => loadAvailableVoices());
   const [voiceCfg, setVoiceCfg] = useState<VoiceOverride>(() => getVoiceOverride(agent.agent_key));
   const [provider, setProvider] = useState("local-engine");
+  const [providerKind, setProviderKind] = useState<"cloud_llm" | "local_llm" | "deterministic_fallback" | "guardrail">("deterministic_fallback");
   const [catchphrase, setCatchphrase] = useState("");
   const [huddleTag, setHuddleTag] = useState("");
   const [collaborators, setCollaborators] = useState<string[]>([]);
@@ -164,6 +165,14 @@ export default function AgentChatDrawer({
       .then((res) => {
         if (!active) return;
         setProvider(res.provider);
+        setProviderKind(
+          res.provider_kind ||
+            (res.provider === "local-engine"
+              ? "deterministic_fallback"
+              : res.provider.startsWith("ollama")
+                ? "local_llm"
+                : "cloud_llm")
+        );
         setCatchphrase(res.script?.catchphrase || "");
         setHuddleTag(res.script?.behavior_3d?.huddle_tag || "");
         setCollaborators(res.script?.collaborators || []);
@@ -314,6 +323,16 @@ export default function AgentChatDrawer({
         res = await gameApi.sendAgentChat(projectId, agent.agent_key, trimmed);
       }
       setProvider(res.provider);
+      setProviderKind(
+        res.provider_kind ||
+          (res.provider === "guardrail"
+            ? "guardrail"
+            : res.provider === "local-engine"
+              ? "deterministic_fallback"
+              : res.provider.startsWith("ollama")
+                ? "local_llm"
+                : "cloud_llm")
+      );
       setMessages((prev) => [
         ...prev.filter((m) => m.id !== optimisticId && m.id !== streamId),
         res.user_message,
@@ -454,7 +473,27 @@ export default function AgentChatDrawer({
               {agent.name}
             </div>
             <div style={{ fontSize: "0.64rem", color: agent.accent_color, fontWeight: 700, letterSpacing: "0.04em" }}>
-              {agent.role_title} · {provider === "local-engine" ? "Local Mode" : provider}
+              {agent.role_title} ·{" "}
+              <span
+                style={{
+                  color:
+                    providerKind === "cloud_llm"
+                      ? "#34D399"
+                      : providerKind === "local_llm"
+                        ? "#60A5FA"
+                        : providerKind === "guardrail"
+                          ? "#F59E0B"
+                          : "#94A3B8",
+                }}
+              >
+                {providerKind === "cloud_llm"
+                  ? `Cloud AI (${provider})`
+                  : providerKind === "local_llm"
+                    ? `Local Model (${provider})`
+                    : providerKind === "guardrail"
+                      ? "Safety Rail"
+                      : "Fallback (Offline Template)"}
+              </span>
             </div>
             {catchphrase && (
               <div

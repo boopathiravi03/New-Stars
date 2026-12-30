@@ -29,6 +29,7 @@ class HandoffPacket(BaseModel):
     open_risks: list[str] = Field(default_factory=list)
     dor_checks: list[str] = Field(default_factory=list)
     dod_checks: list[str] = Field(default_factory=list)
+    verification_status: str = "UNVERIFIED"
     next_owner: str = ""
     route: str = "full_sdlc"
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -46,6 +47,7 @@ def record_handoff_packet(
     open_risks: list[str] | None = None,
     dor_checks: list[str] | None = None,
     dod_checks: list[str] | None = None,
+    verification_status: str = "UNVERIFIED",
     route: str = "full_sdlc",
 ) -> HandoffPacket:
     """Appends a validated HandoffPacket to the project's persistent Blackboard."""
@@ -58,6 +60,7 @@ def record_handoff_packet(
         open_risks=(open_risks or [])[:6],
         dor_checks=(dor_checks or [])[:6],
         dod_checks=(dod_checks or [])[:6],
+        verification_status=verification_status,
         next_owner=to_agent,
         route=route,
     )
@@ -96,7 +99,7 @@ def format_blackboard_context(packets: list[dict[str, Any]]) -> str:
         arts = ", ".join(p.get("verified_artifacts") or []) or "none"
         risks = ", ".join(p.get("open_risks") or []) or "none"
         lines.append(
-            f"- [{p.get('phase')}] {p.get('from_agent')}->{p.get('to_agent')}: "
+            f"- [{p.get('phase')}] ({p.get('verification_status', 'UNVERIFIED')}) {p.get('from_agent')}->{p.get('to_agent')}: "
             f"{p.get('objective')} | artifacts={arts} | risks={risks}"
         )
     return "\n".join(lines)

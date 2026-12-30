@@ -1,14 +1,16 @@
-"""Multi-provider LLM abstraction with honest local fallback.
+"""Multi-provider LLM abstraction with ordered failover chain, real SSE streaming,
+honest provider classification, and deterministic local fallback.
 
-Priority when invoked:
+Automatic Failover Chain (tries every configured provider before falling back):
 1. Gemini (GEMINI_API_KEY)
 2. Groq (GROQ_API_KEY)
 3. OpenAI-compatible endpoint (OPENAI_API_KEY)
-4. Ollama local server (OLLAMA_BASE_URL)
-5. Deterministic local synthesis engine (clearly tagged as 'local-engine')
+4. Ollama local server (OLLAMA_BASE_URL or auto-detected running daemon)
+5. Deterministic local synthesis engine (explicitly tagged 'local-engine' / 'deterministic_fallback')
 """
 
 from __future__ import annotations
+
 import asyncio
 from collections.abc import AsyncIterator
 import json
@@ -18,10 +20,11 @@ from typing import Any
 import httpx
 from ..config import settings
 from ..bot_scripts import get_bot_script
+from .task_contract import classify_provider_kind
 from .telemetry import estimate_tokens, telemetry
 
 # Static prefix anchored at the front of every system prompt so providers with
-# prefix / KV prompt caching avoid recomputing studio SOP rules across all 12 bots.
+# prefix / KV prompt caching avoid recomputing studio SOP rules across all 13 bots.
 STATIC_STUDIO_PREFIX = (
     "NEWSTARS Autonomous AI Software Studio — Standard Operating Procedure:\n"
     "- Follow Team Topologies, Dual-Track Agile (DoR/DoD), Shift-Left DevSecOps.\n"
@@ -58,15 +61,23 @@ def _title_from_idea(idea: str, fallback: str) -> str:
 
 class LLMProvider:
     def __init__(self) -> None:
-        self._failure_count = 0
-        self._circuit_open_until = 0.0
+        # Per-provider circuit breakers so one failing cloud provider never blocks failover to the next
+        self._provider_failures: dict[str, int] = {}
+        self._provider_open_until: dict[str, float] = {}
         self._max_failures = 3
         self._cooldown_seconds = 30.0
-        self._routing_stats: dict[str, int] = {"fast": 0, "strong": 0, "local_fallback": 0, "retries": 0}
+        self._routing_stats: dict[str, int] = {
+            "fast": 0,
+            "strong": 0,
+            "local_fallback": 0,
+            "retries": 0,
+            "failovers": 0,
+        }
+        self._last_failover_attempts: list[dict[str, Any]] = []
         self._ollama_cache: tuple[float, str, str] = (0.0, "", "")  # (expires_at, base_url, model)
 
     def _auto_detect_ollama(self) -> tuple[str, str]:
-        """Fast cached probe (0.4s timeout, 30s TTL) to auto-use local Ollama (e.g. qwen3:8b) when running."""
+        """Fast cached probe (0.4s timeout, 30s TTL) to auto-use local Ollama when running."""
         now = time.monotonic()
         expires, cached_url, cached_model = self._ollama_cache
         if now < expires:
@@ -85,23 +96,66 @@ class LLMProvider:
         self._ollama_cache = (now + 30.0, "", "")
         return "", ""
 
+    def provider_chain(self) -> list[str]:
+        """Returns every configured provider in strict failover order:
+        gemini -> groq -> openai -> ollama (excluding open circuit breakers)."""
+        chain = list(settings.configured_llm_providers)
+        if "ollama" not in chain:
+            ollama_url, _ = self._auto_detect_ollama()
+            if ollama_url:
+                chain.append("ollama")
+        return chain
+
     def active_provider(self) -> str:
-        configured = settings.active_llm_provider
-        if configured != "local-engine":
-            return configured
-        url, _ = self._auto_detect_ollama()
-        return "ollama" if url else "local-engine"
+        chain = self.provider_chain()
+        for p in chain:
+            if not self._provider_circuit_open(p):
+                return p
+        return chain[0] if chain else "local-engine"
+
+    def _provider_circuit_open(self, provider: str) -> bool:
+        return time.monotonic() < self._provider_open_until.get(provider, 0.0)
 
     def circuit_open(self) -> bool:
-        return time.monotonic() < self._circuit_open_until
+        chain = self.provider_chain()
+        return bool(chain) and all(self._provider_circuit_open(p) for p in chain)
+
+    def last_failover_attempts(self) -> list[dict[str, Any]]:
+        return list(self._last_failover_attempts)
 
     def routing_telemetry(self) -> dict[str, Any]:
         return {
             **self._routing_stats,
             "circuit_open": self.circuit_open(),
-            "consecutive_failures": self._failure_count,
+            "provider_chain": self.provider_chain(),
+            "provider_failures": dict(self._provider_failures),
+            "open_circuits": [p for p in self.provider_chain() if self._provider_circuit_open(p)],
+            "last_failover_attempts": list(self._last_failover_attempts),
             "active_provider": self.active_provider(),
+            "active_provider_kind": classify_provider_kind(self.active_provider()),
         }
+
+    def _record_provider_failure(self, provider: str) -> None:
+        count = self._provider_failures.get(provider, 0) + 1
+        self._provider_failures[provider] = count
+        if count >= self._max_failures:
+            self._provider_open_until[provider] = time.monotonic() + self._cooldown_seconds
+
+    def _record_provider_success(self, provider: str) -> None:
+        self._provider_failures[provider] = 0
+        self._provider_open_until[provider] = 0.0
+
+    def _effective_chain(self) -> list[str]:
+        """Respects tests that force local-engine by overriding active_provider()."""
+        primary = self.active_provider()
+        if primary == "local-engine":
+            return []
+        chain = self.provider_chain()
+        if not chain:
+            return [primary]
+        # Keep primary first, then every remaining configured provider in priority order
+        ordered = [primary] + [p for p in chain if p != primary]
+        return ordered
 
     def _select_model(self, provider: str, tier: str) -> str:
         if provider == "gemini":
@@ -125,26 +179,37 @@ class LLMProvider:
         chat_messages: list[dict[str, str]] | None = None,
         agent_key: str = "studio",
     ) -> tuple[dict[str, Any], str]:
-        provider = self.active_provider()
-        if provider != "local-engine" and not self.circuit_open():
+        chain = self._effective_chain()
+        attempts_log: list[dict[str, Any]] = []
+
+        if chain:
             anchored_sys = f"{STATIC_STUDIO_PREFIX}\n{system_prompt}"
             est_in = estimate_tokens(anchored_sys + user_prompt)
-            last_err: Exception | None = None
-            for attempt in range(max_retries + 1):
-                t0 = time.monotonic()
-                try:
-                    raw = await self._call_external(
-                        provider,
-                        anchored_sys,
-                        user_prompt,
-                        tier=tier,
-                        chat_messages=chat_messages,
-                    )
-                    parsed = self._parse_json(raw)
-                    if isinstance(parsed, dict):
-                        self._failure_count = 0
+            for idx, provider in enumerate(chain):
+                if self._provider_circuit_open(provider):
+                    attempts_log.append({"provider": provider, "ok": False, "reason": "circuit_open"})
+                    continue
+                if idx > 0:
+                    self._routing_stats["failovers"] += 1
+                model_name = self._select_model(provider, tier)
+                for attempt in range(max_retries + 1):
+                    t0 = time.monotonic()
+                    try:
+                        raw = await self._call_external(
+                            provider,
+                            anchored_sys,
+                            user_prompt,
+                            tier=tier,
+                            chat_messages=chat_messages,
+                        )
+                        parsed = self._parse_json(raw)
+                        if not isinstance(parsed, dict):
+                            raise ValueError("Model returned non-object or invalid JSON")
+                        self._record_provider_success(provider)
                         self._routing_stats[tier if tier in {"fast", "strong"} else "fast"] += 1
-                        label = f"{provider}:{self._select_model(provider, tier)}"
+                        label = f"{provider}:{model_name}"
+                        attempts_log.append({"provider": label, "ok": True, "attempt": attempt + 1})
+                        self._last_failover_attempts = attempts_log
                         telemetry.record(
                             agent_key=agent_key,
                             provider=label,
@@ -154,24 +219,31 @@ class LLMProvider:
                             ok=True,
                         )
                         return parsed, label
-                except Exception as exc:
-                    last_err = exc
-                    telemetry.record(
-                        agent_key=agent_key,
-                        provider=provider,
-                        latency_ms=(time.monotonic() - t0) * 1000.0,
-                        input_tokens=est_in,
-                        output_tokens=0,
-                        ok=False,
-                    )
-                    if attempt < max_retries:
-                        self._routing_stats["retries"] += 1
-                        await asyncio.sleep(0.25 * (2 ** attempt))
-            if last_err is not None:
-                self._failure_count += 1
-                if self._failure_count >= self._max_failures:
-                    self._circuit_open_until = time.monotonic() + self._cooldown_seconds
+                    except Exception as exc:
+                        err_text = str(exc)[:160]
+                        attempts_log.append(
+                            {
+                                "provider": f"{provider}:{model_name}",
+                                "ok": False,
+                                "attempt": attempt + 1,
+                                "reason": err_text,
+                            }
+                        )
+                        telemetry.record(
+                            agent_key=agent_key,
+                            provider=provider,
+                            latency_ms=(time.monotonic() - t0) * 1000.0,
+                            input_tokens=est_in,
+                            output_tokens=0,
+                            ok=False,
+                        )
+                        if attempt < max_retries:
+                            self._routing_stats["retries"] += 1
+                            await asyncio.sleep(0.2 * (2 ** attempt))
+                        else:
+                            self._record_provider_failure(provider)
 
+        self._last_failover_attempts = attempts_log
         self._routing_stats["local_fallback"] += 1
         fb = fallback_factory()
         telemetry.record(
@@ -193,15 +265,14 @@ class LLMProvider:
         chat_messages: list[dict[str, str]] | None = None,
     ) -> str:
         model = self._select_model(provider, tier)
-        full_prompt = (
-            f"{system_prompt}\n\nRespond ONLY with valid JSON.\n\n{user_prompt}"
-        )
+        full_prompt = f"{system_prompt}\n\nRespond ONLY with valid JSON.\n\n{user_prompt}"
         api_messages = [{"role": "system", "content": system_prompt}]
         if chat_messages:
             api_messages.extend(chat_messages)
         else:
             api_messages.append({"role": "user", "content": user_prompt})
-        async with httpx.AsyncClient(timeout=45.0) as client:
+        timeout = httpx.Timeout(30.0, connect=6.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
             if provider == "gemini":
                 url = (
                     "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -262,6 +333,111 @@ class LLMProvider:
 
         raise RuntimeError(f"Unsupported provider: {provider}")
 
+    async def _stream_external_text(
+        self,
+        provider: str,
+        system_prompt: str,
+        chat_messages: list[dict[str, str]],
+        tier: str = "fast",
+    ) -> AsyncIterator[str]:
+        """Streams real plain-text tokens straight from the upstream AI provider."""
+        model = self._select_model(provider, tier)
+        timeout = httpx.Timeout(45.0, connect=6.0)
+        api_messages = [{"role": "system", "content": system_prompt}, *chat_messages]
+
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            if provider == "gemini":
+                url = (
+                    "https://generativelanguage.googleapis.com/v1beta/models/"
+                    f"{model}:streamGenerateContent?alt=sse&key={settings.gemini_api_key}"
+                )
+                contents = [
+                    {
+                        "role": "model" if m["role"] == "assistant" else "user",
+                        "parts": [{"text": m["content"]}],
+                    }
+                    for m in chat_messages
+                ]
+                payload = {
+                    "system_instruction": {"parts": [{"text": system_prompt}]},
+                    "contents": contents,
+                }
+                async with client.stream("POST", url, json=payload) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        raw = line[5:].strip()
+                        if not raw or raw == "[DONE]":
+                            continue
+                        try:
+                            data = json.loads(raw)
+                            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                            for part in parts:
+                                txt = part.get("text", "")
+                                if txt:
+                                    yield txt
+                        except json.JSONDecodeError:
+                            continue
+                return
+
+            if provider in {"groq", "openai"}:
+                url = (
+                    "https://api.groq.com/openai/v1/chat/completions"
+                    if provider == "groq"
+                    else f"{settings.openai_base_url.rstrip('/')}/chat/completions"
+                )
+                key = settings.groq_api_key if provider == "groq" else settings.openai_api_key
+                async with client.stream(
+                    "POST",
+                    url,
+                    headers={"Authorization": f"Bearer {key}"},
+                    json={
+                        "model": model,
+                        "temperature": 0.72,
+                        "stream": True,
+                        "messages": api_messages,
+                    },
+                ) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        raw = line[5:].strip()
+                        if not raw or raw == "[DONE]":
+                            break
+                        try:
+                            data = json.loads(raw)
+                            delta = data.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                            if delta:
+                                yield delta
+                        except json.JSONDecodeError:
+                            continue
+                return
+
+            if provider == "ollama":
+                detected_url, _ = self._auto_detect_ollama()
+                base = (settings.ollama_base_url.strip() or detected_url or "http://127.0.0.1:11434").rstrip("/")
+                async with client.stream(
+                    "POST",
+                    f"{base}/api/chat",
+                    json={"model": model, "messages": api_messages, "stream": True, "think": False},
+                ) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line.strip():
+                            continue
+                        try:
+                            data = json.loads(line)
+                            delta = data.get("message", {}).get("content", "")
+                            if delta:
+                                yield delta
+                        except json.JSONDecodeError:
+                            continue
+                return
+
+        raise RuntimeError(f"Unsupported streaming provider: {provider}")
+
     def _parse_json(self, raw: str) -> dict[str, Any] | None:
         text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
         if text.startswith("```"):
@@ -281,29 +457,30 @@ class LLMProvider:
 
         def fallback() -> dict[str, Any]:
             domain = keywords[0].capitalize() if keywords else "Digital"
+            secondary = keywords[1].capitalize() if len(keywords) > 1 else "Operations"
             features = [
-                f"Core {keywords[0]} management workspace with real-time updates",
-                f"User authentication, role-based access & onboarding flow",
-                f"Searchable {keywords[1] if len(keywords) > 1 else 'records'} directory & filtering",
-                "Interactive dashboard with actionable KPIs & status tracking",
-                "Audit-ready activity history, notifications & export tools",
+                f"{domain} workspace management with live status tracking",
+                f"{secondary} directory, filtering & structured record creation",
+                "Domain-specific SQL persistence with validated CRUD APIs",
+                "Interactive KPI overview tailored to project workflows",
+                "Role-aware access rules, activity trail & export tools",
             ]
             if "mobile" in [p.lower() for p in platforms] or "android" in [p.lower() for p in platforms]:
                 features.append("Responsive mobile-first layout ready for Android/PWA install")
             return {
                 "product_name": suggested_name,
+                "synthesis_mode": "deterministic_fallback",
                 "problem_statement": (
-                    f"Target teams lack a unified, dependable {domain.lower()} workflow. "
-                    f"Manual handoffs around {', '.join(keywords[:3])} slow execution and reduce visibility."
+                    f"[Deterministic Fallback — no live LLM configured] Teams working on {domain.lower()} "
+                    f"lack a unified {', '.join(platforms)} workspace for {', '.join(keywords[:3])}."
                 ),
                 "proposed_solution": (
-                    f"Build {suggested_name}: a focused {', '.join(platforms)} application unifying "
-                    f"{', '.join(keywords[:3])} into one collaborative workspace with clear status tracking."
+                    f"Build {suggested_name}: a focused {', '.join(platforms)} application managing "
+                    f"{', '.join(keywords[:3])} backed by a real relational database."
                 ),
                 "target_audience": [
-                    f"{domain} founders & operators managing daily workflows",
-                    "Small-to-mid-sized teams seeking faster turnaround & transparency",
-                    "Decision makers needing real-time reporting & audit trails",
+                    f"{domain} operators & teams managing daily records",
+                    f"Admins overseeing {secondary.lower()} workflows & exports",
                 ],
                 "initial_features": features,
                 "keywords": keywords,
@@ -344,41 +521,38 @@ class LLMProvider:
 
         def fallback() -> dict[str, Any]:
             sources = [
-                "Internal domain & requirements analysis (local-engine; configure GEMINI_API_KEY/GROQ_API_KEY/OPENAI_API_KEY for live LLM synthesis)"
+                "Deterministic local template (no live LLM responded — configure GEMINI_API_KEY, GROQ_API_KEY, OPENAI_API_KEY, or Ollama for live market synthesis)."
             ]
             if url_probe:
                 sources.append(
                     f"Reference URL probe: {url_probe.get('url')} (HTTP {url_probe.get('status_code', 'err')}) — {url_probe.get('title', url_probe.get('error', ''))}"
                 )
             return {
-                "title": f"Market & Feasibility Research — {project_name}",
+                "title": f"Market & Feasibility Research — {project_name} (Fallback Template)",
+                "synthesis_mode": "deterministic_fallback",
                 "summary": (
-                    f"Evaluated demand, user segments, competitive landscape, technical feasibility, "
-                    f"and monetization paths for {project_name} across {', '.join(kws[:4])}."
+                    f"[Deterministic Fallback] Structured feasibility baseline for {project_name} "
+                    f"covering {', '.join(kws[:4])}."
                 ),
                 "sections": {
-                    "market_demand": f"Strong demand for streamlined {kws[0]} software replacing spreadsheets and fragmented tools. Early adopters value fast onboarding, transparent state tracking, and reliable exports.",
+                    "market_demand": f"Unverified baseline estimate for {kws[0]} workflows — connect a live LLM or add market data before business decisions.",
                     "target_users": analysis.get("target_audience", ["Operators", "Teams", "Admins"]),
                     "competitors": [
-                        {"name": "Generic Spreadsheets / Email", "gap": "Zero automation, error-prone, no real-time visibility"},
-                        {"name": "Legacy Enterprise Suites", "gap": "Expensive, bloated setup, slow UX for agile teams"},
-                        {"name": "Point Niche Tools", "gap": "Fragmented data with weak API/export integrations"},
+                        {"name": "Manual Spreadsheets / Email", "gap": "Slow manual coordination and weak audit trail"},
+                        {"name": "Legacy Enterprise Suites", "gap": "Heavy setup and high licensing cost"},
                     ],
-                    "technical_feasibility": "HIGH — Clean React/TypeScript frontend paired with FastAPI REST/WebSocket backend and relational SQLite/PostgreSQL storage satisfies MVP and scale milestones.",
+                    "technical_feasibility": "HIGH — Domain-specific FastAPI + SQLAlchemy (SQLite/PostgreSQL) + HTML5/React frontend supports full CRUD MVP and container deployment.",
                     "unique_selling_points": [
-                        f"Purpose-built {kws[0]} workflow with minimal learning curve",
-                        "Real-time status synchronization & auditable history",
-                        "Clean modular architecture with 100% source-code ownership",
+                        f"Domain-tailored {kws[0]} schema and REST API",
+                        "Real relational database persistence with automated integration tests",
                     ],
                     "revenue_opportunities": [
-                        "Freemium / Starter seat tier for fast viral adoption",
-                        "Pro team subscription ($29–$99/mo) with exports & integrations",
-                        "Custom enterprise onboarding & dedicated SLA retainers",
+                        "Tiered SaaS subscription once market demand is validated",
+                        "Dedicated onboarding & custom integrations",
                     ],
                     "risks": [
-                        "Scope creep before MVP validation — mitigate with milestone gating",
-                        "Low user retention if onboarding exceeds 2 minutes",
-                        "Data privacy & access control — enforce JWT auth & ownership checks from day 1",
+                        "Deterministic fallback used — validate market assumptions with live research",
+                        "Enforce auth, rate limits, and backup policy before production launch",
                     ],
                 },
                 "sources": sources,
@@ -391,8 +565,69 @@ class LLMProvider:
             tier="strong",
         )
 
-    async def chat_with_agent(
+    async def generate_workspace_blueprint(
         self,
+        project_name: str,
+        idea_text: str,
+        analysis: dict[str, Any],
+        strategy: dict[str, Any],
+    ) -> tuple[dict[str, Any] | None, str]:
+        """Asks the configured LLM failover chain for a project-specific domain schema
+        (entities, fields, API routes) so generated code matches the actual product requested."""
+        if not self._effective_chain():
+            return None, "local-engine"
+
+        sys_prompt = (
+            "You are a Staff Full-Stack Architect. Design a real, project-specific backend database "
+            "blueprint. Return ONLY JSON: "
+            '{"domain": str, "summary": str, "entities": ['
+            '{"name": "snake_case_singular", "plural": "snake_case_plural", "title": "Human Title", '
+            '"fields": [{"name": "snake_case", "type": "str|int|float|bool|text", "required": true}]}]}. '
+            "Include 2 to 4 domain-specific entities (NO generic 'item' unless the product genuinely manages items). "
+            "Each entity must have 3 to 6 realistic fields excluding id/status/created_at."
+        )
+        usr_prompt = (
+            f"Project: {project_name}\n"
+            f"Idea: {idea_text[:500]}\n"
+            f"Analysis: {json.dumps(analysis)[:800]}\n"
+            f"User Stories: {json.dumps(strategy.get('user_stories', [])[:6])}"
+        )
+        parsed, used = await self.complete_json(sys_prompt, usr_prompt, lambda: {}, tier="strong", agent_key="architect")
+        if used == "local-engine" or not isinstance(parsed.get("entities"), list) or not parsed["entities"]:
+            return None, "local-engine"
+        return parsed, used
+
+    async def repair_workspace_file(
+        self,
+        rel_path: str,
+        broken_content: str,
+        error_report: str,
+        project_name: str,
+    ) -> tuple[str | None, str]:
+        """Uses the LLM failover chain to diagnose a failing file and return corrected code."""
+        if not self._effective_chain():
+            return None, "local-engine"
+
+        sys_prompt = (
+            "You are a senior debugging engineer. Fix the failing source file directly to resolve "
+            "all reported QA errors without introducing eval, exec, os.system, shell=True, or secrets. "
+            'Return ONLY valid JSON: {"fixed_content": "<full repaired file text>", "diagnosis": "<short root cause>"}.'
+        )
+        usr_prompt = (
+            f"Project: {project_name}\n"
+            f"File: {rel_path}\n"
+            f"QA Failure Report:\n{error_report[:1600]}\n\n"
+            f"Current File Content:\n{broken_content[:6000]}"
+        )
+        parsed, used = await self.complete_json(sys_prompt, usr_prompt, lambda: {}, tier="strong", agent_key="backend")
+        fixed = parsed.get("fixed_content")
+        if used != "local-engine" and isinstance(fixed, str) and fixed.strip():
+            return fixed, used
+        return None, "local-engine"
+
+    def _prepare_chat_context(
+        self,
+        *,
         agent_key: str,
         agent_name: str,
         role_title: str,
@@ -409,15 +644,9 @@ class LLMProvider:
         world_context: Any | None = None,
         next_person: dict[str, Any] | None = None,
         gate_info: dict[str, Any] | None = None,
-    ) -> tuple[str, list[str], str]:
-        """Uses the dedicated standalone BotScript + AI Town spatial world context +
-        Hybrid Word/Char-WB TF-IDF Semantic Router, escalating automatically to local
-        Ollama (e.g. qwen3:8b) or cloud LLMs when available.
+    ) -> dict[str, Any]:
+        from ..bot_scripts.nlu import normalize_message
 
-        IMPORTANT: Even when a later specialist is gated (`is_blocked=True`), they still
-        answer normal founder questions naturally (role, work, tech, small talk) like a
-        real human colleague — they only refuse to execute their deliverable out of order
-        and never repeat a frozen redirect script on every turn!"""
         blocked_by = (
             gate_info.get("blocked_by")
             if gate_info and gate_info.get("is_blocked") and gate_info.get("blocked_by")
@@ -425,8 +654,6 @@ class LLMProvider:
         )
         script = get_bot_script(agent_key)
         stage_label = project_stage.replace("_", " ").title()
-
-        # Defensive trim in case a caller passed history ending with the current user turn
         prior_turns = (
             history[:-1]
             if history and history[-1].get("role") == "user" and history[-1].get("content", "").strip() == user_message.strip()
@@ -438,18 +665,6 @@ class LLMProvider:
             next_person
             and any(next_person["name"].split()[0].lower() in m.lower() for m in prior_agent_msgs[-3:])
         )
-        from ..bot_scripts.nlu import normalize_message
-        from .guardrails import check_input_guardrail, sanitize_output_text
-
-        # ── Input Guardrail Rail (runs BEFORE any LLM call or state action!) ──
-        verdict = check_input_guardrail(user_message, agent_name, role_title, project_name)
-        if not verdict.allowed:
-            return (
-                verdict.reply,
-                ["Tell me about your role", "What do you need from me?", "What is our project status?"],
-                "guardrail",
-            )
-
         norm_msg = normalize_message(user_message)
         is_short_greeting = (
             len(norm_msg.split()) <= 3
@@ -495,107 +710,181 @@ class LLMProvider:
                 norm_msg,
             )
         )
+        last_agent_reply = prior_agent_msgs[-1][:140].replace('"', "'") if prior_agent_msgs else ""
+        memory_rule = ""
+        if already_met and is_short_greeting:
+            memory_rule = (
+                f"CONVERSATION MEMORY (CRITICAL): You ALREADY introduced yourself {len(prior_agent_msgs)} turn(s) ago! "
+                "Write a fresh, casual 1-sentence reply different from your last reply "
+                f"('{last_agent_reply}'). DO NOT repeat your name, title, or next room."
+            )
+        elif already_met:
+            memory_rule = (
+                f"CONVERSATION MEMORY: You ALREADY introduced yourself ({len(prior_agent_msgs)} turn(s) sent). "
+                f"DO NOT repeat your bio or reuse phrasing from '{last_agent_reply}'."
+            )
+
+        if already_met and is_short_greeting:
+            relay_hint = ""
+        elif blocked_by:
+            blk_first = blocked_by["name"].split()[0]
+            if asks_to_execute_blocked:
+                relay_hint = (
+                    f"FLOW RULE: Your step is NOT unlocked yet. Politely explain you can't start until Step "
+                    f"{blocked_by['next_step']}/{blocked_by['total_steps']} with {blocked_by['name']} in {blocked_by['room_label']} "
+                    f"({blocked_by['reason']}) is finished."
+                )
+            elif not already_mentioned_blocker:
+                relay_hint = (
+                    "ANSWER THE FOUNDER'S EXACT QUESTION FIRST. Then add ONE brief sentence noting "
+                    f"Step {blocked_by['next_step']} with {blk_first} in {blocked_by['room_label']} must finish before real execution."
+                )
+            else:
+                relay_hint = "ANSWER THE FOUNDER'S EXACT QUESTION DIRECTLY without repeating earlier redirect text."
+        elif gate_info and not gate_info.get("is_done"):
+            relay_hint = (
+                "After answering directly, DO NOT suggest moving to the next person; briefly invite them "
+                f"to finish your step: {gate_info.get('missing_reason', '')}"
+            )
+        elif next_person and not already_mentioned_next:
+            relay_hint = (
+                f"After answering directly, if natural add ONE brief sentence noting they can click "
+                f"'Meet {next_person['name'].split()[0]}' ({next_person['room_label']})."
+            )
+        else:
+            relay_hint = ""
+
+        notes_block = f"Shared Project Notes:\n{blackboard_context}\n" if (blackboard_context and not world_context) else ""
+        context_header = (
+            f"Project: {project_name} | Stage: {stage_label} | Version: v{current_version}\n"
+            f"Idea: {idea_text[:320]}\n"
+            f"{notes_block}"
+            f"{memory_rule}\n"
+            f"{relay_hint}"
+        ).strip()
+        hist_txt = "\n".join(
+            f"{'Founder' if h['role'] == 'user' else agent_name}: {h['content']}"
+            for h in prior_turns[-6:]
+        )
+        usr_prompt = f"{context_header}\nRecent turns:\n{hist_txt}\n\nFOUNDER'S MESSAGE TO ANSWER DIRECTLY: {user_message}"
+
+        api_chat_messages: list[dict[str, str]] = []
+        for h in prior_turns[-8:]:
+            role = "assistant" if h.get("role") == "agent" else "user"
+            content = str(h.get("content", "")).strip()
+            if content:
+                api_chat_messages.append({"role": role, "content": content})
+        api_chat_messages.append(
+            {
+                "role": "user",
+                "content": f"[Context — follow naturally, do not quote brackets]\n{context_header}\n\n{user_message}",
+            }
+        )
+
         msg_l = user_message.lower()
         tier = "strong" if any(k in msg_l for k in ("architect", "schema", "security audit", "design system", "roadmap", "prd", "complex")) else "fast"
+        return {
+            "sys_prompt": sys_prompt,
+            "usr_prompt": usr_prompt,
+            "api_chat_messages": api_chat_messages,
+            "local_reply": local_reply,
+            "suggestions": suggestions,
+            "tier": tier,
+            "already_met": already_met,
+            "is_short_greeting": is_short_greeting,
+            "blocked_by": blocked_by,
+            "asks_to_execute_blocked": asks_to_execute_blocked,
+            "already_mentioned_blocker": already_mentioned_blocker,
+            "already_mentioned_next": already_mentioned_next,
+        }
 
-        provider = self.active_provider()
-        if provider != "local-engine" and not self.circuit_open():
+    def _apply_local_relay_suffix(
+        self,
+        local_reply: str,
+        ctx: dict[str, Any],
+        gate_info: dict[str, Any] | None,
+        next_person: dict[str, Any] | None,
+    ) -> str:
+        if ctx["already_met"] and ctx["is_short_greeting"]:
+            return local_reply
+        blocked_by = ctx["blocked_by"]
+        if blocked_by:
+            if ctx["asks_to_execute_blocked"] or not ctx["already_mentioned_blocker"]:
+                blk_first = blocked_by["name"].split()[0]
+                if blk_first.lower() not in local_reply.lower():
+                    return (
+                        f"{local_reply}\n\n*(Before I start actual work here, finish **Step {blocked_by['next_step']}/{blocked_by['total_steps']}** "
+                        f"with **{blocked_by['name']}** in **{blocked_by['room_label']}**, then come right back!)*"
+                    )
+        elif gate_info and not gate_info.get("is_done"):
+            if gate_info.get("missing_reason") and gate_info["missing_reason"].split()[0].lower() not in local_reply.lower():
+                return f"{local_reply}\n\n**To finish my step ({gate_info['step']}/{gate_info['total_steps']}):** {gate_info['missing_reason']}"
+        elif next_person and not ctx["already_mentioned_next"] and next_person["name"].split()[0].lower() not in local_reply.lower():
+            return (
+                f"{local_reply}\n\n**Next recommended ({next_person['next_step']}/{next_person['total_steps']}):** "
+                f"Meet **{next_person['name']}** ({next_person['role_title']}) in **{next_person['room_label']}** — {next_person['reason']}"
+            )
+        return local_reply
+
+    async def chat_with_agent(
+        self,
+        agent_key: str,
+        agent_name: str,
+        role_title: str,
+        role_description: str,
+        project_name: str,
+        project_stage: str,
+        idea_text: str,
+        idea_analysis: dict[str, Any],
+        current_version: int,
+        user_message: str,
+        history: list[dict[str, str]],
+        latest_test_status: str = "",
+        blackboard_context: str = "",
+        world_context: Any | None = None,
+        next_person: dict[str, Any] | None = None,
+        gate_info: dict[str, Any] | None = None,
+    ) -> tuple[str, list[str], str]:
+        from .guardrails import check_input_guardrail, sanitize_output_text
+
+        verdict = check_input_guardrail(user_message, agent_name, role_title, project_name)
+        if not verdict.allowed:
+            return (
+                verdict.reply,
+                ["Tell me about your role", "What do you need from me?", "What is our project status?"],
+                "guardrail",
+            )
+
+        ctx = self._prepare_chat_context(
+            agent_key=agent_key,
+            agent_name=agent_name,
+            role_title=role_title,
+            role_description=role_description,
+            project_name=project_name,
+            project_stage=project_stage,
+            idea_text=idea_text,
+            idea_analysis=idea_analysis,
+            current_version=current_version,
+            user_message=user_message,
+            history=history,
+            latest_test_status=latest_test_status,
+            blackboard_context=blackboard_context,
+            world_context=world_context,
+            next_person=next_person,
+            gate_info=gate_info,
+        )
+
+        if self._effective_chain():
             try:
-                hist_txt = "\n".join(
-                    f"{'Founder' if h['role'] == 'user' else agent_name}: {h['content']}"
-                    for h in prior_turns[-6:]
-                )
-                memory_rule = ""
-                last_agent_reply = prior_agent_msgs[-1][:140].replace('"', "'") if prior_agent_msgs else ""
-                if already_met and is_short_greeting:
-                    memory_rule = (
-                        f"CONVERSATION MEMORY (CRITICAL): You ALREADY introduced yourself {len(prior_agent_msgs)} turn(s) ago! "
-                        "The founder just said hi again mid-chat. Write a fresh, casual, human 1-sentence response "
-                        f"that is DIFFERENT from your last reply ('{last_agent_reply}'). "
-                        "React playfully or check what they need right now — DO NOT say your name, title, company, bio, or next room/person."
-                    )
-                elif already_met:
-                    memory_rule = (
-                        f"CONVERSATION MEMORY: You ALREADY introduced yourself earlier ({len(prior_agent_msgs)} turn(s) sent). "
-                        f"DO NOT re-introduce yourself with your name/title/company and DO NOT reuse phrasing from '{last_agent_reply}'."
-                    )
-
-                if already_met and is_short_greeting:
-                    relay_hint = ""
-                elif blocked_by:
-                    blk_first = blocked_by["name"].split()[0]
-                    if asks_to_execute_blocked:
-                        relay_hint = (
-                            f"FLOW RULE: Your step is NOT unlocked yet. First answer briefly if relevant, then politely explain "
-                            f"that you can't start your deliverable yet until they finish Step {blocked_by['next_step']}/{blocked_by['total_steps']} "
-                            f"with {blocked_by['name']} in {blocked_by['room_label']} ({blocked_by['reason']}). Invite them back afterward."
-                        )
-                    elif not already_mentioned_blocker:
-                        relay_hint = (
-                            "ANSWER THE FOUNDER'S EXACT QUESTION FIRST (e.g., if they ask 'what is your work' or 'how does X work', "
-                            "explain YOUR real job/topic clearly and directly!). Then add ONE brief sentence at the end noting "
-                            f"they'll need to finish Step {blocked_by['next_step']} with {blk_first} in {blocked_by['room_label']} before you start actual work."
-                        )
-                    else:
-                        relay_hint = (
-                            "ANSWER THE FOUNDER'S EXACT QUESTION DIRECTLY AND NATURALLY! "
-                            f"They already know about {blk_first} / Step {blocked_by['next_step']} (the amber card stays visible), "
-                            "so DO NOT repeat the redirect script or mention the earlier room again unless they ask to start/skip work now."
-                        )
-                elif gate_info and not gate_info.get("is_done"):
-                    relay_hint = (
-                        "Optional reminder (ONLY after answering the founder's message directly): "
-                        "Your own step is NOT finished yet, so DO NOT recommend moving to the next person. "
-                        f"At the end, briefly invite them to finish using the card below: {gate_info.get('missing_reason', '')}"
-                    )
-                elif next_person and not already_mentioned_next:
-                    relay_hint = (
-                        "Optional reminder (ONLY after answering the founder's actual message FIRST — "
-                        "do NOT skip or replace your answer to what they just asked!): "
-                        f"Your kickoff/step is already done; if natural, end with ONE short sentence noting "
-                        f"they can click 'Meet {next_person['name'].split()[0]}' ({next_person['room_label']}) when ready."
-                    )
-                else:
-                    relay_hint = ""
-                notes_block = f"Shared Project Notes:\n{blackboard_context}\n" if (blackboard_context and not world_context) else ""
-                context_header = (
-                    f"Project: {project_name} | Stage: {stage_label} | Version: v{current_version}\n"
-                    f"Idea: {idea_text[:320]}\n"
-                    f"{notes_block}"
-                    f"{memory_rule}\n"
-                    f"{relay_hint}"
-                ).strip()
-                usr_prompt = (
-                    f"{context_header}\n"
-                    f"Recent turns:\n{hist_txt}\n\n"
-                    f"FOUNDER'S MESSAGE TO ANSWER DIRECTLY: {user_message}"
-                )
-                # Build real alternating multi-turn messages array for Groq/OpenAI so the model
-                # genuinely sees what it already said and responds like a continuous human chat!
-                api_chat_messages: list[dict[str, str]] = []
-                for h in prior_turns[-8:]:
-                    role = "assistant" if h.get("role") == "agent" else "user"
-                    content = str(h.get("content", "")).strip()
-                    if content:
-                        api_chat_messages.append({"role": role, "content": content})
-                api_chat_messages.append(
-                    {
-                        "role": "user",
-                        "content": (
-                            f"[Context — follow naturally, do not quote brackets]\n{context_header}\n\n"
-                            f"{user_message}"
-                        ),
-                    }
-                )
                 parsed, used = await self.complete_json(
-                    sys_prompt,
-                    usr_prompt,
-                    lambda: {"reply": local_reply, "suggestions": suggestions},
-                    tier=tier,
-                    chat_messages=api_chat_messages,
+                    ctx["sys_prompt"],
+                    ctx["usr_prompt"],
+                    lambda: {"reply": ctx["local_reply"], "suggestions": ctx["suggestions"]},
+                    tier=ctx["tier"],
+                    chat_messages=ctx["api_chat_messages"],
                     agent_key=agent_key,
                 )
-                if isinstance(parsed.get("reply"), str) and parsed["reply"].strip():
+                if used != "local-engine" and isinstance(parsed.get("reply"), str) and parsed["reply"].strip():
                     raw_sugs = parsed.get("suggestions") if isinstance(parsed.get("suggestions"), list) else []
                     bad_terms = ("schedule", "calendar", "zoom", "slack", "email", "vision doc", "sync with")
                     clean_sugs = [
@@ -603,35 +892,125 @@ class LLMProvider:
                         for s in raw_sugs
                         if str(s).strip() and not any(bt in str(s).lower() for bt in bad_terms)
                     ]
-                    final_sugs = clean_sugs[:3] if len(clean_sugs) >= 2 else suggestions
+                    final_sugs = clean_sugs[:3] if len(clean_sugs) >= 2 else ctx["suggestions"]
                     safe_reply, _ = sanitize_output_text(parsed["reply"].strip(), agent_name, role_title, project_name)
                     return safe_reply, final_sugs, used
             except Exception:
                 pass
 
-        if not (already_met and is_short_greeting):
-            if blocked_by:
-                if asks_to_execute_blocked or not already_mentioned_blocker:
-                    blk_first = blocked_by["name"].split()[0]
-                    if blk_first.lower() not in local_reply.lower():
-                        local_reply = (
-                            f"{local_reply}\n\n*(Before I start actual work here, finish **Step {blocked_by['next_step']}/{blocked_by['total_steps']}** "
-                            f"with **{blocked_by['name']}** in **{blocked_by['room_label']}**, then come right back!)*"
-                        )
-            elif gate_info and not gate_info.get("is_done"):
-                if gate_info.get("missing_reason") and gate_info["missing_reason"].split()[0].lower() not in local_reply.lower():
-                    local_reply = f"{local_reply}\n\n**To finish my step ({gate_info['step']}/{gate_info['total_steps']}):** {gate_info['missing_reason']}"
-            elif next_person and not already_mentioned_next and next_person["name"].split()[0].lower() not in local_reply.lower():
-                local_reply = (
-                    f"{local_reply}\n\n**Next recommended ({next_person['next_step']}/{next_person['total_steps']}):** "
-                    f"Meet **{next_person['name']}** ({next_person['role_title']}) in **{next_person['room_label']}** — {next_person['reason']}"
-                )
-
+        local_reply = self._apply_local_relay_suffix(ctx["local_reply"], ctx, gate_info, next_person)
         safe_local, _ = sanitize_output_text(local_reply, agent_name, role_title, project_name)
-        return safe_local, suggestions, "local-engine"
+        return safe_local, ctx["suggestions"], "local-engine"
+
+    async def stream_chat_with_agent(
+        self,
+        *,
+        agent_key: str,
+        agent_name: str,
+        role_title: str,
+        role_description: str,
+        project_name: str,
+        project_stage: str,
+        idea_text: str,
+        idea_analysis: dict[str, Any],
+        current_version: int,
+        user_message: str,
+        history: list[dict[str, str]],
+        latest_test_status: str = "",
+        blackboard_context: str = "",
+        world_context: Any | None = None,
+        next_person: dict[str, Any] | None = None,
+        gate_info: dict[str, Any] | None = None,
+    ) -> AsyncIterator[tuple[str, Any]]:
+        """Yields live ('chunk', text) tokens directly from the first working AI provider
+        in the failover chain, followed by ('final', {'reply', 'suggestions', 'provider', 'real_stream'})."""
+        from .guardrails import check_input_guardrail, sanitize_output_text
+
+        verdict = check_input_guardrail(user_message, agent_name, role_title, project_name)
+        if not verdict.allowed:
+            sugs = ["Tell me about your role", "What do you need from me?", "What is our project status?"]
+            async for piece in self.stream_text_chunks(verdict.reply):
+                yield ("chunk", piece)
+            yield ("final", {"reply": verdict.reply, "suggestions": sugs, "provider": "guardrail", "real_stream": False})
+            return
+
+        ctx = self._prepare_chat_context(
+            agent_key=agent_key,
+            agent_name=agent_name,
+            role_title=role_title,
+            role_description=role_description,
+            project_name=project_name,
+            project_stage=project_stage,
+            idea_text=idea_text,
+            idea_analysis=idea_analysis,
+            current_version=current_version,
+            user_message=user_message,
+            history=history,
+            latest_test_status=latest_test_status,
+            blackboard_context=blackboard_context,
+            world_context=world_context,
+            next_person=next_person,
+            gate_info=gate_info,
+        )
+
+        # Strip JSON-only instruction for true plain-text token streaming from LLM providers
+        plain_sys = (
+            f"{STATIC_STUDIO_PREFIX}\n"
+            + re.sub(r"Return ONLY valid JSON.*$", "", ctx["sys_prompt"], flags=re.IGNORECASE | re.DOTALL).strip()
+            + "\nRespond directly in concise plain Markdown (no JSON wrapper)."
+        )
+
+        attempts_log: list[dict[str, Any]] = []
+        for idx, provider in enumerate(self._effective_chain()):
+            if self._provider_circuit_open(provider):
+                attempts_log.append({"provider": provider, "ok": False, "reason": "circuit_open"})
+                continue
+            if idx > 0:
+                self._routing_stats["failovers"] += 1
+            model_name = self._select_model(provider, ctx["tier"])
+            label = f"{provider}:{model_name}"
+            collected: list[str] = []
+            t0 = time.monotonic()
+            try:
+                async for piece in self._stream_external_text(provider, plain_sys, ctx["api_chat_messages"], tier=ctx["tier"]):
+                    collected.append(piece)
+                    yield ("chunk", piece)
+                full_raw = "".join(collected).strip()
+                if full_raw:
+                    self._record_provider_success(provider)
+                    attempts_log.append({"provider": label, "ok": True, "stream": True})
+                    self._last_failover_attempts = attempts_log
+                    safe_reply, _ = sanitize_output_text(full_raw, agent_name, role_title, project_name)
+                    telemetry.record(
+                        agent_key=agent_key,
+                        provider=label,
+                        latency_ms=(time.monotonic() - t0) * 1000.0,
+                        input_tokens=estimate_tokens(plain_sys + user_message),
+                        output_tokens=estimate_tokens(safe_reply),
+                        ok=True,
+                    )
+                    yield ("final", {"reply": safe_reply, "suggestions": ctx["suggestions"], "provider": label, "real_stream": True})
+                    return
+                raise ValueError("Empty streamed response")
+            except Exception as exc:
+                self._record_provider_failure(provider)
+                attempts_log.append({"provider": label, "ok": False, "stream": True, "reason": str(exc)[:160]})
+                if collected:
+                    # Provider died mid-stream after emitting chunks; finalize honestly instead of garbling
+                    safe_partial, _ = sanitize_output_text("".join(collected).strip(), agent_name, role_title, project_name)
+                    self._last_failover_attempts = attempts_log
+                    yield ("final", {"reply": safe_partial, "suggestions": ctx["suggestions"], "provider": label, "real_stream": True})
+                    return
+
+        self._last_failover_attempts = attempts_log
+        local_reply = self._apply_local_relay_suffix(ctx["local_reply"], ctx, gate_info, next_person)
+        safe_local, _ = sanitize_output_text(local_reply, agent_name, role_title, project_name)
+        async for piece in self.stream_text_chunks(safe_local):
+            yield ("chunk", piece)
+        yield ("final", {"reply": safe_local, "suggestions": ctx["suggestions"], "provider": "local-engine", "real_stream": False})
 
     async def stream_text_chunks(self, text: str, chunk_words: int = 3) -> AsyncIterator[str]:
-        """Streams reply text cleanly in word-group tokens for low-latency SSE rendering."""
+        """Streams deterministic fallback/script text cleanly in word-group tokens."""
         words = text.split(" ")
         for idx in range(0, len(words), chunk_words):
             piece = " ".join(words[idx : idx + chunk_words])

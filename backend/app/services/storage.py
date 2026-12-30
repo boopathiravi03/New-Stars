@@ -30,13 +30,22 @@ def get_storage_status() -> dict[str, Any]:
 
 def get_realtime_status() -> dict[str, Any]:
     if settings.redis_url.strip():
-        return {"mode": "redis-configured", "detail": "REDIS_URL set for multi-instance sync."}
+        return {
+            "mode": "redis-pubsub+persisted-events",
+            "durable_sync": True,
+            "detail": "REDIS_URL configured for cross-instance Pub/Sub fan-out with persisted DB replay.",
+        }
     if IS_VERCEL:
         return {
-            "mode": "memory+poll-12s",
-            "detail": "In-memory WebSocket hub with 12s fallback polling across serverless instances.",
+            "mode": "persisted-event-poll+ws",
+            "durable_sync": settings.is_durable_database,
+            "detail": "Instance-local WS backed by persisted /api/projects/{id}/events cursor polling. Set REDIS_URL for instant multi-instance fan-out.",
         }
-    return {"mode": "in-memory-ws", "detail": "Direct local WebSocket event hub."}
+    return {
+        "mode": "in-memory-ws+persisted-events",
+        "durable_sync": True,
+        "detail": "Direct local WebSocket event hub with persisted DB replay.",
+    }
 
 
 async def put_blob_if_configured(remote_path: str, data: bytes, content_type: str = "application/octet-stream") -> str | None:

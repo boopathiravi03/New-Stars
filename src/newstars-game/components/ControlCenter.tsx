@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   Download,
@@ -15,7 +15,7 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
-import { getStoredToken } from "../api";
+import { gameApi } from "../api";
 import { STATE_COLORS } from "../rooms";
 import type { ProjectSnapshot } from "../types";
 
@@ -69,9 +69,28 @@ export default function ControlCenter({
   const [previewVer, setPreviewVer] = useState<number>(prototype?.active_version || 1);
   const [listening, setListening] = useState(false);
 
-  const token = getStoredToken();
+  const [previewSrc, setPreviewSrc] = useState("");
   const activeMeeting = meetings.find((m) => m.meeting_type === "FIRST_MEETING" && m.status === "OPEN");
   const activeProtoVersion = previewVer || prototype?.active_version || 1;
+
+  useEffect(() => {
+    if (!prototype) {
+      setPreviewSrc("");
+      return;
+    }
+    let active = true;
+    gameApi
+      .getPreviewTicket(project.id, activeProtoVersion)
+      .then((t) => {
+        if (active) setPreviewSrc(`/api/projects/${project.id}/prototype/${activeProtoVersion}?preview_token=${encodeURIComponent(t.preview_token)}`);
+      })
+      .catch(() => {
+        if (active) setPreviewSrc("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [project.id, activeProtoVersion, prototype]);
 
   // Optional Web Speech API voice input for Stage 01 Idea Discovery
   const startVoiceInput = () => {
@@ -402,12 +421,14 @@ export default function ControlCenter({
                     <FileCode2 size={15} /> Approve Prototype &amp; Build Codebase + Run QA
                   </button>
                 </div>
-                <iframe
-                  title="Prototype preview"
-                  src={`/api/projects/${project.id}/prototype/${prototype?.active_version || 1}?token=${encodeURIComponent(token)}`}
-                  sandbox="allow-scripts"
-                  style={{ width: "100%", height: "420px", border: "1px solid rgba(255,255,255,0.16)", borderRadius: "8px", background: "#09090B" }}
-                />
+                {previewSrc && (
+                  <iframe
+                    title="Prototype preview"
+                    src={previewSrc}
+                    sandbox="allow-scripts"
+                    style={{ width: "100%", height: "420px", border: "1px solid rgba(255,255,255,0.16)", borderRadius: "8px", background: "#09090B" }}
+                  />
+                )}
               </div>
             )}
 
@@ -685,21 +706,25 @@ export default function ControlCenter({
                       </button>
                     ))}
                   </div>
-                  <a
-                    href={`/api/projects/${project.id}/prototype/${activeProtoVersion}?token=${encodeURIComponent(token)}`}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (previewSrc) window.open(previewSrc, "_blank", "noopener,noreferrer");
+                    }}
+                    disabled={!previewSrc}
                     style={btnMini("#A855F7")}
                   >
                     <ExternalLink size={12} /> Open Fullscreen
-                  </a>
+                  </button>
                 </div>
-                <iframe
-                  title={`Prototype v${activeProtoVersion}`}
-                  src={`/api/projects/${project.id}/prototype/${activeProtoVersion}?token=${encodeURIComponent(token)}`}
-                  sandbox="allow-scripts"
-                  style={{ width: "100%", height: "540px", border: "1px solid rgba(255,255,255,0.16)", borderRadius: "8px", background: "#09090B" }}
-                />
+                {previewSrc && (
+                  <iframe
+                    title={`Prototype v${activeProtoVersion}`}
+                    src={previewSrc}
+                    sandbox="allow-scripts"
+                    style={{ width: "100%", height: "540px", border: "1px solid rgba(255,255,255,0.16)", borderRadius: "8px", background: "#09090B" }}
+                  />
+                )}
               </>
             ) : (
               <div style={cardStyle}>Approve Stage 04 Strategy &amp; Planning to generate your interactive prototype.</div>
@@ -756,13 +781,13 @@ export default function ControlCenter({
                 <p style={{ fontSize: "0.72rem", color: "#71717A", marginBottom: "0.85rem" }}>
                   {art.filename} · {(art.size_bytes / 1024).toFixed(1)} KB
                 </p>
-                <a
-                  href={`${art.download_url}?token=${encodeURIComponent(token)}`}
-                  download={art.filename}
+                <button
+                  type="button"
+                  onClick={() => void gameApi.downloadArtifact(project.id, art.id, art.filename)}
                   style={btnPrimary}
                 >
                   <Download size={14} /> Download Real File
-                </a>
+                </button>
               </div>
             ))}
             {artifacts.length === 0 && (

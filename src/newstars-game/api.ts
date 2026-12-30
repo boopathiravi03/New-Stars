@@ -163,6 +163,7 @@ export const gameApi = {
       agent_key: string;
       agent_name: string;
       provider: string;
+      provider_kind?: "cloud_llm" | "local_llm" | "deterministic_fallback" | "guardrail";
       gate?: BotGateInfo;
       next_person?: RelayNextInfo | null;
       script: {
@@ -196,6 +197,8 @@ export const gameApi = {
       agent_key: string;
       agent_name: string;
       provider: string;
+      provider_kind?: "cloud_llm" | "local_llm" | "deterministic_fallback" | "guardrail";
+      failover_attempts?: { provider: string; ok: boolean; reason?: string }[];
       suggestions: string[];
       executed_action?: ExecutedActionInfo | null;
       team_topology?: TeamTopologyInfo;
@@ -218,6 +221,9 @@ export const gameApi = {
     agent_key: string;
     agent_name: string;
     provider: string;
+    provider_kind?: "cloud_llm" | "local_llm" | "deterministic_fallback" | "guardrail";
+    real_stream?: boolean;
+    failover_attempts?: { provider: string; ok: boolean; reason?: string }[];
     suggestions: string[];
     executed_action?: ExecutedActionInfo | null;
     team_topology?: TeamTopologyInfo;
@@ -389,6 +395,45 @@ export const gameApi = {
       storage: { mode: string; durable: boolean; detail: string };
     }>(`/api/projects/${projectId}/workspace/preview`),
 
+  getDownloadTicket: (projectId: string, artifactId: string) =>
+    req<{ dl_token: string; expires_in: number; url: string }>(
+      `/api/projects/${projectId}/artifacts/${artifactId}/download-token`,
+      { method: "POST" }
+    ),
+
+  downloadArtifact: async (projectId: string, artifactId: string, filename: string) => {
+    const ticket = await req<{ dl_token: string; expires_in: number; url: string }>(
+      `/api/projects/${projectId}/artifacts/${artifactId}/download-token`,
+      { method: "POST" }
+    );
+    const link = document.createElement("a");
+    link.href = ticket.url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  },
+
+  getPreviewTicket: (projectId: string, versionNumber: number) =>
+    req<{ preview_token: string; expires_in: number }>(
+      `/api/projects/${projectId}/prototype/${versionNumber}/preview-token`,
+      { method: "POST" }
+    ),
+
+  getWsTicket: (projectId: string) =>
+    req<{ ws_token: string; expires_in: number }>(
+      `/api/projects/${projectId}/ws-token`,
+      { method: "POST" }
+    ),
+
+  getEvents: (projectId: string, sinceId = "", limit = 50) => {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (sinceId) qs.set("since_id", sinceId);
+    return req<{ events: Record<string, unknown>[]; last_id: string }>(
+      `/api/projects/${projectId}/events?${qs.toString()}`
+    );
+  },
+
   exportToGithub: (
     projectId: string,
     payload: { repo_owner: string; repo_name: string; branch: string; github_token?: string }
@@ -416,30 +461,40 @@ export function openProjectSocket(
   const token = getStoredToken();
   if (!token) return () => {};
   const proto = window.location.protocol === "https:" ? "wss" : "ws";
-  const url = `${proto}://${window.location.host}/ws/projects/${projectId}?token=${encodeURIComponent(token)}`;
   let closed = false;
   let ws: WebSocket | null = null;
   let retryTimer = 0;
 
-  const connect = () => {
+  const connect = async () => {
     if (closed) return;
-    ws = new WebSocket(url);
-    ws.onopen = () => onStatus?.(true);
-    ws.onclose = () => {
+    try {
+      // Request a short-lived single-purpose WS ticket over Authorization header (no session JWT in URLs!)
+      const ticket = await gameApi.getWsTicket(projectId);
+      if (closed) return;
+      const url = `${proto}://${window.location.host}/ws/projects/${projectId}?ws_token=${encodeURIComponent(ticket.ws_token)}`;
+      ws = new WebSocket(url);
+      ws.onopen = () => onStatus?.(true);
+      ws.onclose = () => {
+        onStatus?.(false);
+        if (!closed) {
+          retryTimer = window.setTimeout(() => void connect(), 2500);
+        }
+      };
+      ws.onmessage = (msg) => {
+        try {
+          onEvent(JSON.parse(msg.data));
+        } catch {
+          // ignore invalid json
+        }
+      };
+    } catch {
       onStatus?.(false);
       if (!closed) {
-        retryTimer = window.setTimeout(connect, 2500);
+        retryTimer = window.setTimeout(() => void connect(), 4000);
       }
-    };
-    ws.onmessage = (msg) => {
-      try {
-        onEvent(JSON.parse(msg.data));
-      } catch {
-        // ignore invalid json
-      }
-    };
+    }
   };
-  connect();
+  void connect();
 
   return () => {
     closed = true;

@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Download, FileUp, Hammer, Play, ShieldCheck, Sparkles } from "lucide-react";
-import { gameApi, getStoredToken } from "../api";
+import { gameApi } from "../api";
 import type { ArtifactInfo, BotGateInfo } from "../types";
 
 interface BotActionWidgetProps {
@@ -37,9 +37,26 @@ export default function BotActionWidget({
   const [uploadedName, setUploadedName] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [theme, setTheme] = useState("obsidian");
+  const [previewSrc, setPreviewSrc] = useState("");
+  const previewVer = widget?.version || 1;
+
+  useEffect(() => {
+    if (widget?.type !== "prototype_picker") return;
+    let active = true;
+    gameApi
+      .getPreviewTicket(projectId, previewVer)
+      .then((t) => {
+        if (active) setPreviewSrc(`/api/projects/${projectId}/prototype/${previewVer}?preview_token=${encodeURIComponent(t.preview_token)}`);
+      })
+      .catch(() => {
+        if (active) setPreviewSrc("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [projectId, previewVer, widget?.type]);
 
   if (!widget) return null;
-  const token = getStoredToken();
 
   const run = async (fn: () => Promise<unknown>, doneMsg: string) => {
     setBusy(true);
@@ -378,12 +395,14 @@ export default function BotActionWidget({
               </button>
             ))}
           </div>
-          <iframe
-            title="Inline Prototype Preview"
-            src={`/api/projects/${projectId}/prototype/${widget.version || 1}?token=${encodeURIComponent(token)}`}
-            sandbox="allow-scripts"
-            style={{ width: "100%", height: "120px", border: "1px solid rgba(255,255,255,0.16)", borderRadius: "6px", background: "#09090B" }}
-          />
+          {previewSrc && (
+            <iframe
+              title="Inline Prototype Preview"
+              src={previewSrc}
+              sandbox="allow-scripts"
+              style={{ width: "100%", height: "120px", border: "1px solid rgba(255,255,255,0.16)", borderRadius: "6px", background: "#09090B" }}
+            />
+          )}
           <button
             type="button"
             disabled={busy}
@@ -476,9 +495,10 @@ export default function BotActionWidget({
       {widget.type === "downloads_ready" && artifacts.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.28rem" }}>
           {artifacts.slice(0, 6).map((a) => (
-            <a
+            <button
               key={a.id}
-              href={`${a.download_url}?token=${encodeURIComponent(token)}`}
+              type="button"
+              onClick={() => void gameApi.downloadArtifact(projectId, a.id, a.filename)}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -489,11 +509,14 @@ export default function BotActionWidget({
                 fontSize: "0.62rem",
                 color: "#67E8F9",
                 fontWeight: 700,
+                border: "none",
+                cursor: "pointer",
+                width: "100%",
               }}
             >
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.title}</span>
               <Download size={12} style={{ flexShrink: 0 }} />
-            </a>
+            </button>
           ))}
         </div>
       )}

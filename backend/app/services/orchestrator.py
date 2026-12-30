@@ -36,10 +36,13 @@ from ..models import (
 from .blackboard import record_handoff_packet
 from .llm_provider import llm_provider
 from .team_engine import assemble_team_realtime, classify_project_topology
+from .task_contract import ExecutionRecord, VerificationReport
 from .workspace_builder import (
     build_prototype_html,
+    derive_domain_blueprint,
     generate_project_workspace,
     package_delivery_artifacts,
+    repair_workspace_with_diagnostics,
     run_real_qa_and_security,
 )
 
@@ -170,6 +173,24 @@ async def bootstrap_project(db: Session, project: Project) -> None:
     )
     plan = dict(project.strategy_plan or {})
     plan["team_topology"] = initial_topology
+    domain_label, entities, bp_mode = derive_domain_blueprint(
+        project.name, project.tagline or "", project.idea_analysis or {}, plan
+    )
+    plan["domain_blueprint"] = {"domain": domain_label, "mode": bp_mode, "entities": entities}
+    plan["api_spec"] = {
+        "openapi": "3.1.0",
+        "info": {"title": f"{project.name} API", "version": "1.0.0"},
+        "paths": {
+            "/health": {"get": {"summary": "Service & DB connectivity check"}},
+            **{
+                f"/api/{e['plural']}": {
+                    "get": {"summary": f"List {e['title']}"},
+                    "post": {"summary": f"Create {e['name']}"},
+                }
+                for e in entities
+            },
+        },
+    }
     project.strategy_plan = plan
     db.commit()
 
@@ -464,6 +485,24 @@ async def submit_meeting_answers_and_plan(db: Session, project: Project, meeting
         plan["blackboard"] = existing_plan["blackboard"]
     if existing_plan.get("relay_visited"):
         plan["relay_visited"] = existing_plan["relay_visited"]
+    domain_label, entities, bp_mode = derive_domain_blueprint(
+        project.name, project.tagline or "", project.idea_analysis or {}, plan
+    )
+    plan["domain_blueprint"] = {"domain": domain_label, "mode": bp_mode, "entities": entities}
+    plan["api_spec"] = {
+        "openapi": "3.1.0",
+        "info": {"title": f"{project.name} API", "version": "1.0.0"},
+        "paths": {
+            "/health": {"get": {"summary": "Service & DB connectivity check"}},
+            **{
+                f"/api/{e['plural']}": {
+                    "get": {"summary": f"List {e['title']}"},
+                    "post": {"summary": f"Create {e['name']}"},
+                }
+                for e in entities
+            },
+        },
+    }
     project.strategy_plan = plan
     db.commit()
 
@@ -597,7 +636,20 @@ async def run_development_and_testing(db: Session, project: Project, feedback_no
     )
     theme = latest_pv.theme if latest_pv else project.strategy_plan.get("theme_preference", "obsidian")
     features = project.idea_analysis.get("initial_features", [])
-    proto_html, screens = build_prototype_html(project.name, project.tagline, features, theme=theme, version=iteration, notes=feedback_notes)
+
+    # Bug 01 fix: ask configured LLM failover chain for a project-specific domain schema before building
+    ai_blueprint, bp_provider = await llm_provider.generate_workspace_blueprint(
+        project.name,
+        project.idea_text or project.tagline or "",
+        project.idea_analysis or {},
+        project.strategy_plan or {},
+    )
+    domain_label, entities, bp_mode = derive_domain_blueprint(
+        project.name, project.tagline or "", project.idea_analysis or {}, project.strategy_plan or {}, ai_blueprint=ai_blueprint
+    )
+    proto_html, screens = build_prototype_html(
+        project.name, project.tagline, features, theme=theme, version=iteration, notes=feedback_notes, entities=entities
+    )
 
     if proto and (feedback_notes or not latest_pv):
         pv_new = PrototypeVersion(
@@ -605,7 +657,7 @@ async def run_development_and_testing(db: Session, project: Project, feedback_no
             project_id=project.id,
             version_number=proto.active_version + 1,
             theme=theme,
-            changelog="; ".join(feedback_notes) if feedback_notes else f"Build v{iteration}",
+            changelog="; ".join(feedback_notes) if feedback_notes else f"Build v{iteration} ({domain_label})",
             html_content=proto_html,
             screens=screens,
         )
@@ -623,28 +675,36 @@ async def run_development_and_testing(db: Session, project: Project, feedback_no
         proto_html,
         iteration,
         feedback_notes,
+        ai_blueprint,
     )
 
     project.current_version = iteration
     project.git_commit_sha = commit_sha
-    db.add(
-        BuildExecution(
-            project_id=project.id,
-            version_number=iteration,
-            status="SUCCEEDED",
-            workspace_path=str(workspace),
-            git_commit_sha=commit_sha,
-            files_generated=written,
-            log_output=build_log,
-        )
+    # Bug 04 fix: mark build GENERATED first — NEVER claim SUCCEEDED before real QA passes!
+    build_exec = BuildExecution(
+        project_id=project.id,
+        version_number=iteration,
+        status="GENERATED",
+        workspace_path=str(workspace),
+        git_commit_sha=commit_sha,
+        files_generated=written,
+        log_output=f"[BLUEPRINT={bp_mode} via {bp_provider}]\n{build_log}",
     )
+    db.add(build_exec)
     db.commit()
-    _complete_task(db, t_dev, {"files": len(written), "git_sha": commit_sha})
-    _log(db, project.id, "devops", f"Workspace v{iteration} committed ({commit_sha or 'local'}, {len(written)} files).", task_id=t_dev.id)
+    db.refresh(build_exec)
+    exec_rec = ExecutionRecord(
+        version_number=iteration,
+        build_status="GENERATED",
+        files_written=written,
+        git_commit_sha=commit_sha,
+    )
+    _complete_task(db, t_dev, exec_rec.model_dump())
+    _log(db, project.id, "devops", f"Workspace v{iteration} generated ({domain_label}, {commit_sha or 'local'}, {len(written)} files) — awaiting QA verification.", task_id=t_dev.id)
 
     for key in ("frontend", "backend", "database", "devops"):
-        await _set_agent_state(db, project.id, key, "COMPLETED", "development", None, f"Build v{iteration} complete", 1.0)
-    _set_stage_status(db, project.id, "DEVELOPMENT", "COMPLETED", f"Built {len(written)} files (Git {commit_sha or 'local'}).")
+        await _set_agent_state(db, project.id, key, "COMPLETED", "development", None, f"Code generated v{iteration}", 1.0)
+    _set_stage_status(db, project.id, "DEVELOPMENT", "COMPLETED", f"Generated {len(written)} files ({domain_label}, Git {commit_sha or 'local'}). Pending QA verification.")
 
     record_handoff_packet(
         db,
@@ -652,27 +712,29 @@ async def run_development_and_testing(db: Session, project: Project, feedback_no
         phase="06 Development -> 07 QA",
         from_agent="backend",
         to_agent="qa",
-        objective=f"Verify workspace build v{iteration} ({len(written)} files, git {commit_sha or 'local'}).",
+        objective=f"Independently verify {domain_label} build v{iteration} ({len(written)} files, git {commit_sha or 'local'}).",
         verified_artifacts=written[:6],
-        dor_checks=["Git checkpoint committed", "File ownership locks enforced"],
+        dor_checks=["Git checkpoint committed", "File ownership locks enforced", "DB ORM wiring generated"],
+        verification_status="UNVERIFIED",
     )
 
-    # Stage 07: Real QA & Security Testing with Bounded Deterministic Auto-Repair Loop
+    # Stage 07: Real Functional QA, DB/Contract Checks & Diagnostic Auto-Repair Loop
     project.current_stage = "TESTING_SECURITY"
-    _set_stage_status(db, project.id, "TESTING_SECURITY", "ACTIVE", "Executing parallel AST, JSON, HTML & security scans.")
+    _set_stage_status(db, project.id, "TESTING_SECURITY", "ACTIVE", "Executing static, DB-wiring, contract, security & isolated API integration tests.")
     db.commit()
     await emit_event(db, project.id, "test.started", f"QA & Security testing started on v{iteration}.", agent_key="qa", stage="TESTING_SECURITY")
 
-    await _set_agent_state(db, project.id, "qa", "TESTING", "testing", [9.5, 0, 9.2], "Running parallel AST, HTML & JSON checks", 0.7)
-    await _set_agent_state(db, project.id, "security", "TESTING", "testing", [12.5, 0, 9.2], "Running secret & unsafe call scan", 0.7)
-    t_qa = _create_task(db, project.id, "qa", "TESTING_SECURITY", f"QA & Security scan v{iteration}", "Execute automated parallel static checks with evidence.", iteration=iteration)
+    await _set_agent_state(db, project.id, "qa", "TESTING", "testing", [9.5, 0, 9.2], "Running API CRUD, contract & AST checks", 0.7)
+    await _set_agent_state(db, project.id, "security", "TESTING", "testing", [12.5, 0, 9.2], "Running secret, unsafe call & SQL scan", 0.7)
+    t_qa = _create_task(db, project.id, "qa", "TESTING_SECURITY", f"QA & Security scan v{iteration}", "Execute automated static + isolated FastAPI/SQLite integration suite.", iteration=iteration)
 
     qa_result = await asyncio.to_thread(run_real_qa_and_security, project.id)
     repair_attempts = 0
     while qa_result["status"] != "PASSED" and repair_attempts < MAX_QA_AUTO_REPAIRS:
         repair_attempts += 1
-        failed_details = [c["detail"] for c in qa_result["checks"] if not c["passed"]]
-        repair_note = f"Auto-repair attempt {repair_attempts}: resolved {', '.join(failed_details[:3])}"
+        failed_checks = [c for c in qa_result["checks"] if not c["passed"]]
+        failed_details = [f"{c['name']}: {c['detail']}" for c in failed_checks]
+        repair_note = f"Diagnostic auto-repair attempt {repair_attempts}: {'; '.join(failed_details[:3])}"
         t_rep = _create_task(
             db,
             project.id,
@@ -691,70 +753,105 @@ async def run_development_and_testing(db: Session, project: Project, feedback_no
             to_agent="backend",
             objective=repair_note,
             open_risks=failed_details[:4],
+            verification_status="FAILED",
             route="fast_track",
         )
         await emit_event(
             db,
             project.id,
             "handoff.executed",
-            f"Sagashram handed QA failure to Gokul Kannan for deterministic auto-repair #{repair_attempts}.",
+            f"Sagashram handed QA failure to Gokul Kannan for diagnostic code repair #{repair_attempts}.",
             agent_key="qa",
             stage="TESTING_SECURITY",
             payload={"lead": "qa", "reviewer": "backend", "attempt": repair_attempts},
         )
-        repaired_notes = list(feedback_notes or []) + [repair_note]
-        workspace, written, commit_sha, build_log = await asyncio.to_thread(
-            generate_project_workspace,
+
+        # Bug 02 fix: read actual failing file(s) & call LLM debugging patcher before deterministic repair
+        ai_patches: dict[str, str] = {}
+        candidate_files: list[str] = []
+        for chk in failed_checks:
+            cname = chk.get("name", "")
+            if cname in {"Python AST Syntax Check", "Database ORM Wiring", "Backend API Integration Test", "Security Static Scan"}:
+                candidate_files.extend(["backend/main.py", "backend/models.py"])
+            elif cname == "JSON Spec Validation":
+                candidate_files.append("docs/API_SPEC.json")
+            elif cname in {"Responsive HTML5 Check", "Frontend-Backend API Contract"}:
+                candidate_files.append("frontend/index.html")
+        for rel in dict.fromkeys(candidate_files):
+            fp = workspace / rel
+            if not fp.exists():
+                continue
+            fixed_code, patch_provider = await llm_provider.repair_workspace_file(
+                rel_path=rel,
+                broken_content=fp.read_text(encoding="utf-8", errors="ignore"),
+                error_report=qa_result["evidence_log"],
+                project_name=project.name,
+            )
+            if fixed_code and patch_provider != "local-engine":
+                ai_patches[rel] = fixed_code
+
+        repair_outcome = await asyncio.to_thread(
+            repair_workspace_with_diagnostics,
             project.id,
             project.name,
-            project.tagline,
-            project.idea_analysis,
-            project.strategy_plan,
-            proto_html,
-            iteration,
-            repaired_notes,
+            qa_result,
+            ai_patches,
         )
-        project.git_commit_sha = commit_sha
+        if repair_outcome["git_commit_sha"]:
+            project.git_commit_sha = repair_outcome["git_commit_sha"]
         db.add(
             BuildExecution(
                 project_id=project.id,
                 version_number=iteration,
-                status="SUCCEEDED",
+                status="GENERATED",
                 workspace_path=str(workspace),
-                git_commit_sha=commit_sha,
-                files_generated=written,
-                log_output=f"[AUTO-REPAIR #{repair_attempts}]\n{build_log}",
+                git_commit_sha=repair_outcome["git_commit_sha"] or commit_sha,
+                files_generated=repair_outcome["files_patched"],
+                log_output=(
+                    f"[AUTO-REPAIR #{repair_attempts} mode={repair_outcome['repair_mode']}]\n"
+                    f"Patched: {repair_outcome['files_patched'] or 'none'}\n"
+                    + "\n".join(repair_outcome["notes"])
+                ),
             )
         )
-        _complete_task(db, t_rep, {"attempt": repair_attempts, "git_sha": commit_sha})
+        _complete_task(db, t_rep, {"attempt": repair_attempts, **repair_outcome})
         qa_result = await asyncio.to_thread(run_real_qa_and_security, project.id)
 
+    # Update BuildExecution with honest post-QA lifecycle status (VERIFIED vs FAILED_QA)
+    build_exec.status = "VERIFIED" if qa_result["status"] == "PASSED" else "FAILED_QA"
+    ver_report = VerificationReport(
+        verification_status="VERIFIED" if qa_result["status"] == "PASSED" else "FAILED",
+        passed_count=qa_result["passed_count"],
+        failed_count=qa_result["failed_count"],
+        checks=qa_result["checks"],
+        evidence_log=qa_result["evidence_log"],
+    )
     test_exec = TestExecution(
         project_id=project.id,
         version_number=iteration,
-        suite_name=f"NEWSTARS Automated Suite v{iteration}",
+        suite_name=f"NEWSTARS Functional + Security Suite v{iteration}",
         status=qa_result["status"],
         passed_count=qa_result["passed_count"],
         failed_count=qa_result["failed_count"],
         checks=qa_result["checks"],
-        evidence_log=qa_result["evidence_log"] + (f"\n[AUTO-REPAIR] Completed {repair_attempts} attempt(s)." if repair_attempts else ""),
+        evidence_log=qa_result["evidence_log"] + (f"\n[AUTO-REPAIR] Completed {repair_attempts} diagnostic attempt(s)." if repair_attempts else ""),
     )
     db.add(test_exec)
     db.commit()
     db.refresh(test_exec)
 
     if qa_result["status"] == "PASSED":
-        _complete_task(db, t_qa, qa_result)
-        await _set_agent_state(db, project.id, "qa", "COMPLETED", "testing", [9.5, 0, 9.2], f"{qa_result['passed_count']} checks passed", 1.0)
+        _complete_task(db, t_qa, ver_report.model_dump())
+        await _set_agent_state(db, project.id, "qa", "COMPLETED", "testing", [9.5, 0, 9.2], f"{qa_result['passed_count']} checks verified", 1.0)
         await _set_agent_state(db, project.id, "security", "COMPLETED", "testing", [12.5, 0, 9.2], "Security scan clean", 1.0)
         _set_stage_status(db, project.id, "TESTING_SECURITY", "COMPLETED", qa_result["evidence_log"])
         project.health = "HEALTHY"
     else:
         t_qa.status = "FAILED"
-        t_qa.output_payload = qa_result
+        t_qa.output_payload = ver_report.model_dump()
         db.commit()
         _create_task(db, project.id, "backend", "DEVELOPMENT", f"Repair failed QA checks (v{iteration})", qa_result["evidence_log"], status="PENDING", iteration=iteration)
-        await _set_agent_state(db, project.id, "qa", "FAILED", "testing", [9.5, 0, 9.2], "Escalated after auto-repair limit", 1.0)
+        await _set_agent_state(db, project.id, "qa", "FAILED", "testing", [9.5, 0, 9.2], "Escalated after diagnostic repair limit", 1.0)
         await _set_agent_state(db, project.id, "security", "COMPLETED", "testing", [12.5, 0, 9.2], "Audit recorded", 1.0)
         project.health = "NEEDS_ATTENTION"
     db.commit()
@@ -766,9 +863,10 @@ async def run_development_and_testing(db: Session, project: Project, feedback_no
         from_agent="qa",
         to_agent="ceo",
         objective=f"QA {qa_result['status']} ({qa_result['passed_count']}/{qa_result['passed_count'] + qa_result['failed_count']} checks, repairs={repair_attempts}).",
-        verified_artifacts=[f"test_exec:{test_exec.id}"],
+        verified_artifacts=[f"test_exec:{test_exec.id}", f"build:{build_exec.id}:{build_exec.status}"],
         open_risks=[c["detail"] for c in qa_result["checks"] if not c["passed"]][:4],
-        dod_checks=["Independent QA != author verified"],
+        dod_checks=["Independent QA != author verified", "Isolated DB CRUD integration suite executed"],
+        verification_status="VERIFIED" if qa_result["status"] == "PASSED" else "FAILED",
     )
 
     await emit_event(
@@ -847,6 +945,14 @@ async def process_feedback_iteration(db: Session, project: Project, feedback_typ
 async def finalize_delivery(db: Session, project: Project, notes: str = "") -> list[GeneratedArtifact]:
     """Stage 10 Final Delivery: after explicit founder approval, packages real downloadable artifacts & verified ZIP."""
     version = max(project.current_version, 1)
+    latest_build = (
+        db.query(BuildExecution)
+        .filter(BuildExecution.project_id == project.id, BuildExecution.version_number == version)
+        .order_by(BuildExecution.created_at.desc())
+        .first()
+    )
+    if latest_build and latest_build.status == "VERIFIED":
+        latest_build.status = "RELEASED"
     db.add(UserDecision(project_id=project.id, user_id=project.owner_id, decision_type="FINAL_RELEASE_APPROVAL", status="APPROVED", notes=notes))
     db.add(DeploymentRecord(project_id=project.id, version_number=version, target="local-verified-package", status="PACKAGED", approved_by_user_id=project.owner_id, notes=notes or "Approved by founder"))
 

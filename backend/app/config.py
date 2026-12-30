@@ -25,10 +25,14 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 24 * 7
 
     database_url: str = ""
+    require_durable_db: bool = False
     redis_url: str = ""
     blob_read_write_token: str = ""
     s3_endpoint_url: str = ""
     s3_bucket: str = ""
+    trusted_proxies: str = ""
+    allow_external_glb_urls: bool = False
+    scoped_token_ttl_seconds: int = 120
 
     gemini_api_key: str = ""
     gemini_fast_model: str = "gemini-2.0-flash"
@@ -84,16 +88,30 @@ class Settings(BaseSettings):
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @property
-    def active_llm_provider(self) -> str:
+    def trusted_proxy_set(self) -> set[str]:
+        return {p.strip() for p in self.trusted_proxies.split(",") if p.strip()}
+
+    @property
+    def is_durable_database(self) -> bool:
+        return self.resolved_database_url.startswith("postgres")
+
+    @property
+    def configured_llm_providers(self) -> list[str]:
+        chain: list[str] = []
         if self.gemini_api_key.strip():
-            return "gemini"
+            chain.append("gemini")
         if self.groq_api_key.strip():
-            return "groq"
+            chain.append("groq")
         if self.openai_api_key.strip():
-            return "openai"
+            chain.append("openai")
         if self.ollama_base_url.strip():
-            return "ollama"
-        return "local-engine"
+            chain.append("ollama")
+        return chain
+
+    @property
+    def active_llm_provider(self) -> str:
+        chain = self.configured_llm_providers
+        return chain[0] if chain else "local-engine"
 
     def ensure_dirs(self) -> None:
         self.workspaces_dir.mkdir(parents=True, exist_ok=True)
