@@ -20,7 +20,7 @@ from fastapi import (
     status,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -39,7 +39,7 @@ from .auth import (
 )
 from .config import IS_VERCEL, settings
 from .services.task_contract import classify_provider_kind
-from .database import SessionLocal, get_db, init_db
+from .database import SessionLocal, engine, get_db, init_db
 from .events import emit_event, event_hub
 from .models import (
     AIAgent,
@@ -81,9 +81,17 @@ from .services.blackboard import format_blackboard_context, get_agent_blackboard
 from .bot_scripts.story_moments import detect_story_moment
 from .services.guardrails import GUARDRAIL_PROMPT_BLOCK, check_input_guardrail, sanitize_output_text
 from .services.llm_provider import llm_provider
-from .services.memory import build_memory_context, build_reflections, retrieve_memories
+from .services.embeddings import embed_text
+from .services.memory import (
+    build_memory_context,
+    build_reflections,
+    ensure_pgvector_schema,
+    get_memory_status,
+    retrieve_memories,
+    store_memory,
+)
 from .services.metrics import compute_flow_and_dora_metrics
-from .services.storage import get_realtime_status, get_storage_status, read_safe_text
+from .services.storage import get_object_bytes, get_realtime_status, get_storage_status, put_object_if_configured, read_safe_text
 from .services.telemetry import telemetry
 from .services.team_engine import (
     assemble_team_realtime,
@@ -280,6 +288,7 @@ async def lifespan(_: FastAPI):
             raise RuntimeError(msg)
         logger.warning(msg)
     init_db()
+    ensure_pgvector_schema(engine)
     _sync_team_roster_in_db()
     yield
 
@@ -303,7 +312,20 @@ def _client_ip(request: Request) -> str:
     return direct_host
 
 
-limiter = Limiter(key_func=_client_ip, default_limits=[])
+_rate_limit_uri = settings.redis_url.strip() or "memory://"
+_rate_limit_storage_opts: dict = (
+    {"socket_connect_timeout": 3, "socket_timeout": 3}
+    if _rate_limit_uri.startswith(("redis://", "rediss://"))
+    else {}
+)
+limiter = Limiter(
+    key_func=_client_ip,
+    default_limits=[],
+    storage_uri=_rate_limit_uri,
+    storage_options=_rate_limit_storage_opts,
+    in_memory_fallback_enabled=True,
+    swallow_errors=True,
+)
 
 app = FastAPI(title="NEWSTARS Autonomous AI Company API", version="1.0.0", lifespan=lifespan)
 app.state.limiter = limiter
@@ -616,6 +638,8 @@ def health():
         "llm_provider_chain": llm_provider.provider_chain(),
         "storage": get_storage_status(),
         "realtime": get_realtime_status(),
+        "rate_limit_storage": "redis" if _rate_limit_uri.startswith(("redis://", "rediss://")) else "memory",
+        "memory": get_memory_status(),
     }
 
 
@@ -845,8 +869,14 @@ async def upload_project_file(
         raise HTTPException(status_code=400, detail="File exceeds 5MB limit")
     dest = proj_dir / safe_name
     dest.write_bytes(data)
+    remote_ref = await put_object_if_configured(
+        f"uploads/{project.id}/{safe_name}",
+        data,
+        content_type=file.content_type or "application/octet-stream",
+    )
+    stored_ref = remote_ref or str(dest)
 
-    sc = Screenshot(project_id=project.id, filename=safe_name, stored_path=str(dest), caption=caption[:280])
+    sc = Screenshot(project_id=project.id, filename=safe_name, stored_path=stored_ref, caption=caption[:280])
     db.add(sc)
     db.commit()
     await emit_event(db, project.id, "upload.received", f"Uploaded file '{safe_name}' ({len(data)} bytes).", agent_key="ba", stage=project.current_stage)
@@ -900,7 +930,7 @@ def issue_artifact_download_token(
 
 
 @app.get("/api/projects/{project_id}/artifacts/{artifact_id}/download")
-def download_artifact(
+async def download_artifact(
     project_id: str,
     artifact_id: str,
     dl_token: str = "",
@@ -927,6 +957,16 @@ def download_artifact(
     art = db.query(GeneratedArtifact).filter(GeneratedArtifact.id == artifact_id, GeneratedArtifact.project_id == project.id).first()
     if not art:
         raise HTTPException(status_code=404, detail="Artifact not found")
+    if art.stored_path.startswith(("s3://", "https://")):
+        blob = await get_object_bytes(art.stored_path)
+        if blob is None:
+            raise HTTPException(status_code=404, detail="Remote artifact unavailable")
+        safe_fn = re.sub(r"[^a-zA-Z0-9._-]", "_", art.filename)
+        return Response(
+            content=blob,
+            media_type=art.mime_type,
+            headers={"Content-Disposition": f'attachment; filename="{safe_fn}"'},
+        )
     path = Path(art.stored_path).resolve()
     allowed_root = settings.artifacts_dir.resolve()
     if allowed_root not in path.parents or not path.exists():
@@ -1314,7 +1354,8 @@ async def _chat_with_agent_impl(
         project.name, project.idea_text or project.tagline or "", project.target_platforms or ["web"]
     )
     bb_ctx = format_blackboard_context(get_agent_blackboard_slice(project, agent_key))
-    memory_ctx = build_memory_context(db, project.id, agent_key, user_msg)
+    query_vec = await embed_text(user_msg)
+    memory_ctx = build_memory_context(db, project.id, agent_key, user_msg, query_embedding=query_vec)
     enriched_ctx = f"{bb_ctx}\n\n{memory_ctx}" if bb_ctx else memory_ctx
     world_ctx = build_agent_world_context(
         agent=agent,
@@ -1379,6 +1420,11 @@ async def _chat_with_agent_impl(
         agent.state = "COLLABORATING"
     db.commit()
     db.refresh(agent_log)
+    try:
+        await store_memory(db, project.id, agent_key, "chat_user", user_msg, importance=0.72)
+        await store_memory(db, project.id, agent_key, "chat_agent", reply_text, importance=0.55)
+    except Exception as mem_exc:
+        logger.warning("Non-fatal memory store skipped: %s", mem_exc)
 
     await emit_event(
         db,
@@ -1515,7 +1561,8 @@ async def stream_chat_with_agent(
         project.name, project.idea_text or project.tagline or "", project.target_platforms or ["web"]
     )
     bb_ctx = format_blackboard_context(get_agent_blackboard_slice(project, agent_key))
-    memory_ctx = build_memory_context(db, project.id, agent_key, user_msg)
+    query_vec = await embed_text(user_msg)
+    memory_ctx = build_memory_context(db, project.id, agent_key, user_msg, query_embedding=query_vec)
     enriched_ctx = f"{bb_ctx}\n\n{memory_ctx}" if bb_ctx else memory_ctx
     world_ctx = build_agent_world_context(
         agent=agent,
@@ -1542,6 +1589,11 @@ async def stream_chat_with_agent(
                 ag_row.state = "COLLABORATING"
             s_db.commit()
             s_db.refresh(agent_log)
+            try:
+                await store_memory(s_db, project.id, agent_key, "chat_user", user_msg, importance=0.72)
+                await store_memory(s_db, project.id, agent_key, "chat_agent", reply_text, importance=0.55)
+            except Exception as mem_exc:
+                logger.warning("Non-fatal memory store skipped: %s", mem_exc)
             await emit_event(
                 s_db,
                 project.id,
@@ -1656,6 +1708,8 @@ def get_project_telemetry(
         "top_memories": retrieve_memories(db, project.id, "ceo", project.idea_text or project.name, limit=5),
         "storage": get_storage_status(),
         "realtime": get_realtime_status(),
+        "rate_limit_storage": "redis" if _rate_limit_uri.startswith(("redis://", "rediss://")) else "memory",
+        "memory": get_memory_status(),
     }
 
 

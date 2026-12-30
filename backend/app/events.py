@@ -38,7 +38,13 @@ class EventHub:
             return self._redis_client
         try:
             import redis.asyncio as aioredis  # type: ignore[import-not-found]
-            self._redis_client = aioredis.from_url(settings.redis_url.strip(), decode_responses=True)
+            self._redis_client = aioredis.from_url(
+                settings.redis_url.strip(),
+                decode_responses=True,
+                socket_connect_timeout=5,
+                socket_timeout=5,
+                health_check_interval=30,
+            )
             return self._redis_client
         except Exception as exc:
             self._redis_unavailable = True

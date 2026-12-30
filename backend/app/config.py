@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     blob_read_write_token: str = ""
     s3_endpoint_url: str = ""
     s3_bucket: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_region: str = ""
     trusted_proxies: str = ""
     allow_external_glb_urls: bool = False
     scoped_token_ttl_seconds: int = 120
@@ -86,6 +89,27 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def s3_configured(self) -> bool:
+        return bool(
+            self.s3_endpoint_url.strip()
+            and self.s3_bucket.strip()
+            and self.s3_access_key_id.strip()
+            and self.s3_secret_access_key.strip()
+        )
+
+    @property
+    def resolved_s3_region(self) -> str:
+        explicit = self.s3_region.strip()
+        if explicit:
+            return explicit
+        host = urlsplit(self.s3_endpoint_url.strip()).hostname or ""
+        # Match Backblaze B2 (s3.us-east-005.backblazeb2.com) or AWS-style endpoints
+        parts = host.split(".")
+        if len(parts) >= 3 and parts[0] == "s3":
+            return parts[1]
+        return "us-east-1"
 
     @property
     def trusted_proxy_set(self) -> set[str]:

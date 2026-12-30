@@ -324,6 +324,22 @@ class ProjectEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class AgentMemory(Base):
+    """Long-term semantic memory per project & AI specialist.
+    Stores portable `embedding_json` for SQLite/fallback and mirrors into the native
+    PostgreSQL `embedding vector(768)` column when pgvector is enabled on Neon."""
+    __tablename__ = "agent_memories"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    agent_key: Mapped[str] = mapped_column(String(48), index=True)
+    source: Mapped[str] = mapped_column(String(64), default="chat_user")
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    importance: Mapped[float] = mapped_column(Float, default=0.6)
+    embedding_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class ContactInquiry(Base):
     __tablename__ = "contact_inquiries"
 

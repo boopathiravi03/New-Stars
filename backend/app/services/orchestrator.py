@@ -10,6 +10,7 @@ Every transition:
 from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
+from pathlib import Path
 from sqlalchemy.orm import Session
 from ..agents_catalog import AGENTS_CATALOG, CONFERENCE_SEATS, WORKFLOW_STAGES
 from ..events import emit_event
@@ -35,6 +36,7 @@ from ..models import (
 )
 from .blackboard import record_handoff_packet
 from .llm_provider import llm_provider
+from .storage import put_object_if_configured
 from .team_engine import assemble_team_realtime, classify_project_topology
 from .task_contract import ExecutionRecord, VerificationReport
 from .workspace_builder import (
@@ -974,12 +976,22 @@ async def finalize_delivery(db: Session, project: Project, notes: str = "") -> l
     artifacts_meta = package_delivery_artifacts(project.id, project.name, version, research_md, test_md)
     created: list[GeneratedArtifact] = []
     for meta in artifacts_meta:
+        stored_ref = meta["stored_path"]
+        local_file = Path(meta["stored_path"])
+        if local_file.exists():
+            remote_ref = await put_object_if_configured(
+                f"artifacts/{project.id}/v{version}/{meta['filename']}",
+                local_file.read_bytes(),
+                content_type=meta["mime_type"],
+            )
+            if remote_ref:
+                stored_ref = remote_ref
         art = GeneratedArtifact(
             project_id=project.id,
             artifact_type=meta["artifact_type"],
             title=meta["title"],
             filename=meta["filename"],
-            stored_path=meta["stored_path"],
+            stored_path=stored_ref,
             mime_type=meta["mime_type"],
             size_bytes=meta["size_bytes"],
             version_number=version,
